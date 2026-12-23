@@ -311,31 +311,52 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   key('n');
   check('game keys are ignored while it thinks', board.boardNum === n);
   await waitFor(() => !game.checking);
-  check('W says a winnable board can be won', openDialog()?.id === 'dlg-message' && $('message-text').textContent === 'This board can be won.', $('message-text').textContent);
+  const verdict = $('dlg-verdict');
+  check('W shows the star for a board that can be won', openDialog()?.id === 'dlg-verdict' && verdict.dataset.result === 'win' && !!verdict.querySelector('svg polygon'), verdict.dataset.result);
+  check('the icon carries the answer in words', $('verdict-icon').getAttribute('aria-label') === 'This board can be won.' && verdict.title === 'This board can be won.');
+  check('the icon has no box around it', win.getComputedStyle(verdict).backgroundColor === 'rgba(0, 0, 0, 0)' && win.getComputedStyle(verdict).borderStyle === 'none');
   check('the board is unchanged by the check', board.tilesLeft === 14);
-  closeDialogs();
+  const before = board.boardNum;
+  key('n'); // sent to the page body, as a real key press may be
+  await sleep(50);
+  check('any key closes the icon', !openDialog());
+  check('the key that closes it does nothing else', board.boardNum === before);
 
   // A full board: also answered.
   game.deal(2);
   key('w');
   await waitFor(() => !game.checking, 20000);
-  check('W answers on a full board', openDialog()?.id === 'dlg-message' && $('message-text').textContent === 'This board can be won.', $('message-text').textContent);
-  closeDialogs();
+  check('W answers on a full board', openDialog()?.id === 'dlg-verdict' && $('dlg-verdict').dataset.result === 'win', $('dlg-verdict').dataset.result);
+  $('dlg-verdict').click();
+  await sleep(50);
+  check('a click closes the icon', !openDialog());
 
   // A hard full board (no quick answer): the spinner shows, and Cancel stops it.
   game.deal(25);
   key('w');
-  await waitFor(() => openDialog()?.id === 'dlg-thinking', 3000);
-  check('a long check shows the thinking dialog with a spinner', openDialog()?.id === 'dlg-thinking' && !!doc.querySelector('#dlg-thinking .spinner'), `open=${openDialog()?.id} checking=${game.checking}`);
-  check('it says how long it may take', $('thinking-detail').textContent.includes('10 seconds'), $('thinking-detail').textContent);
+  await waitFor(() => openDialog()?.id === 'dlg-verdict', 3000);
+  check('a long check shows the spinner icon', openDialog()?.id === 'dlg-verdict' && $('dlg-verdict').dataset.result === 'thinking' && !!$('verdict-icon').querySelector('svg'), `open=${openDialog()?.id} checking=${game.checking}`);
+  check('its label says how long it may take', $('verdict-icon').getAttribute('aria-label').includes('10 seconds'), $('verdict-icon').getAttribute('aria-label'));
   click(free()[0]);
   check('board clicks are ignored while it thinks', game.selected === null);
-  doc.querySelector('#dlg-thinking button').click();
+  $('dlg-verdict').click();
   await sleep(300);
-  check('Cancel closes it with no answer', !openDialog() && !game.checking);
+  check('a click on the spinner cancels with no answer', !openDialog() && !game.checking);
   key('h');
   check('the game carries on after Cancel', game.view.hinted.length === 2);
   game.view.clearHint();
+
+  // Out of time: the question mark.
+  const savedLimit = game.winnableTimeLimitMs;
+  game.winnableTimeLimitMs = 100;
+  key('w');
+  await waitFor(() => !game.checking, 5000);
+  check('a check that runs out of time shows the question mark', $('dlg-verdict').dataset.result === 'unknown' && $('verdict-icon').querySelector('text')?.textContent === '?', $('dlg-verdict').dataset.result);
+  check('its label says no answer was found', $('verdict-icon').getAttribute('aria-label').startsWith('Outcome unknown'));
+  game.winnableTimeLimitMs = savedLimit;
+  $('dlg-verdict').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await sleep(50);
+  check('Esc closes it too', !openDialog());
 }
 
 // Menus.
@@ -369,7 +390,8 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   closeDialogs();
   key('w');
   await waitFor(() => !game.checking);
-  check('Is Winnable? reports the deadlock', $('message-text').textContent.startsWith('This board cannot be won'));
+  check('Is Winnable? shows the red no-entry sign for a deadlock', $('dlg-verdict').dataset.result === 'lose' && $('verdict-icon').getAttribute('aria-label').startsWith('This board cannot be won'), $('dlg-verdict').dataset.result);
+  check('the sign is red', $('verdict-icon').querySelector('circle')?.getAttribute('stroke') === '#d40000');
   closeDialogs();
 }
 

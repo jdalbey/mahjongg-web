@@ -269,27 +269,84 @@ export function askPlayer(currentId, { switchTo }) {
   return closed;
 }
 
+// ---------- Is Winnable? icon ----------
+
+const VERDICT_ICONS = {
+  // A ring with a turning arc (the whole icon spins, see style.css).
+  thinking:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#e3e9f5" stroke-width="12"/>' +
+    '<path d="M50 12 A38 38 0 0 1 88 50" fill="none" stroke="#2a5bd7" stroke-width="12" stroke-linecap="round"/></svg>',
+  win:
+    '<svg viewBox="0 0 100 100"><polygon points="50,5 61.8,37.6 96.6,38.8 69.1,60.1 78.8,93.2 50,73.8 21.2,93.2 30.9,60.1 3.4,38.8 38.2,37.6" ' +
+    'fill="#ffd23f" stroke="#a87400" stroke-width="4" stroke-linejoin="round"/></svg>',
+  lose:
+    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#d40000" stroke-width="12"/>' +
+    '<line x1="23" y1="23" x2="77" y2="77" stroke="#d40000" stroke-width="12"/></svg>',
+  unknown:
+    '<svg viewBox="0 0 100 100"><text x="50" y="84" text-anchor="middle" font-family="Georgia, serif" font-size="96" font-weight="bold" ' +
+    'fill="#2a5bd7" stroke="#ffffff" stroke-width="4" paint-order="stroke">?</text></svg>',
+};
+
+let verdictReady = false;
+
+/** Any key or click closes the icon; the key or click does nothing else. */
+function setUpVerdict(dialog) {
+  if (verdictReady) return;
+  verdictReady = true;
+  const dismiss = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dialog.open) dialog.close();
+  };
+  // Keys are caught at the document, before anything else sees them, so it
+  // doesn't matter where the browser's focus is.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (dialog.open && !(e.ctrlKey || e.altKey || e.metaKey)) dismiss(e);
+    },
+    true,
+  );
+  dialog.addEventListener('click', dismiss);
+  dialog.addEventListener('cancel', dismiss); // Esc
+}
+
 /**
- * The "thinking" dialog for Is Winnable?, with a spinner, the time so far and
- * a Cancel button. onCancel is called if the player cancels (Cancel or Esc).
- * Returns { update(positions, ms), close() }.
+ * Show the Is Winnable? icon: 'thinking' (a spinner), 'win' (a star), 'lose'
+ * (a red circle with a slash) or 'unknown' (a question mark). label is the
+ * answer in words, for screen readers and as a tooltip. If the icon is
+ * already showing it changes in place. Resolves when the player dismisses it
+ * with any key or click.
+ */
+export function showVerdict(kind, label) {
+  const dialog = $('dlg-verdict');
+  const icon = $('verdict-icon');
+  setUpVerdict(dialog);
+  dialog.dataset.result = kind;
+  icon.innerHTML = VERDICT_ICONS[kind];
+  icon.setAttribute('aria-label', label);
+  dialog.title = label;
+  if (dialog.open) return whenClosed(dialog);
+  return openDialog(dialog);
+}
+
+/**
+ * The spinner while Is Winnable? thinks. onCancel is called if the player
+ * dismisses it (any key or click). Returns { update(positions, ms), close() }.
  */
 export function showThinking(limitMs, onCancel) {
-  const dialog = $('dlg-thinking');
-  const detail = $('thinking-detail');
   const limit = Math.round(limitMs / 1000);
   let closing = false;
-  detail.textContent = `Up to ${limit} seconds.`;
-  openDialog(dialog).then(() => {
+  showVerdict('thinking', `Checking whether this board can be won (up to ${limit} seconds). Press any key or click to cancel.`).then(() => {
     if (!closing) onCancel();
   });
   return {
     update(positions, ms) {
-      detail.textContent = `${Math.floor(ms / 1000)} of up to ${limit} seconds; ${positions.toLocaleString()} positions examined.`;
+      $('dlg-verdict').title =
+        `Checking: ${Math.floor(ms / 1000)} of up to ${limit} seconds, ${positions.toLocaleString()} positions examined. Press any key or click to cancel.`;
     },
     close() {
       closing = true;
-      if (dialog.open) dialog.close();
     },
   };
 }

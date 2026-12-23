@@ -205,24 +205,31 @@ dialog p { margin: 0 0 12px; }
 #dlg-select label, #dlg-player label { display: block; margin-bottom: 6px; }
 #dlg-select input, #dlg-player input { font: inherit; width: 100%; padding: 5px 8px; }
 #dlg-player { max-width: 460px; }
-#dlg-thinking { min-width: 340px; }
 #dlg-confirm p { max-width: 44ch; }
 #message-text { white-space: pre-line; } /* show \n line breaks in messages */
 .saved-game { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-weight: 600; }
 .saved-game[hidden] { display: none; }
 #dlg-paused::backdrop { background: rgba(0, 0, 0, 0.75); } /* hide the board while paused */
-.thinking { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.spinner {
-  width: 22px;
-  height: 22px;
-  border: 3px solid #cfd8ea;
-  border-top-color: #2a5bd7;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  flex: none;
+/* Is Winnable?: a bare icon over the board, with no box around it. */
+#dlg-verdict {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+  outline: none;
+  cursor: pointer;
 }
+#dlg-verdict::backdrop { background: transparent; }
+#verdict-icon svg {
+  display: block;
+  width: 150px;
+  height: 150px;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.6));
+}
+#dlg-verdict[data-result="thinking"] svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
+@media (prefers-reduced-motion: reduce) { #dlg-verdict[data-result="thinking"] svg { animation-duration: 2.5s; } }
 #status-left { display: flex; gap: 14px; align-items: center; min-width: 0; white-space: nowrap; }
 #status-player { color: #555; overflow: hidden; text-overflow: ellipsis; }
 #status-warning { color: #c0221b; font-weight: 600; }

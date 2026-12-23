@@ -107,13 +107,8 @@
   </form>
 </dialog>
 
-<dialog id="dlg-thinking">
-  <form method="dialog">
-    <h2>Is Winnable?</h2>
-    <div class="thinking"><span class="spinner" aria-hidden="true"></span><span>Looking for a way to clear the board...</span></div>
-    <p class="note" id="thinking-detail" aria-live="polite"></p>
-    <div class="buttons"><button value="cancel" autofocus>Cancel</button></div>
-  </form>
+<dialog id="dlg-verdict" tabindex="-1" aria-live="polite">
+  <div id="verdict-icon" role="img"></div>
 </dialog>
 
 <dialog id="dlg-player">

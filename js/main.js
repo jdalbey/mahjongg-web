@@ -21,6 +21,7 @@ import {
   showHelp,
   askPlayer,
   showThinking,
+  showVerdict,
   showPaused,
   askYesNo,
   askChoice,
@@ -681,7 +682,7 @@ class Game {
           : 'This board cannot be won: every way of playing on gets stuck.',
       unknown: `Outcome unknown: no answer was found within ${seconds} second${seconds === 1 ? '' : 's'}.`,
     }[answer.result];
-    showMessage('Is Winnable?', text);
+    await showVerdict(answer.result, text);
   }
 
   /**

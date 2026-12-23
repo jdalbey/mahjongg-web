@@ -82,7 +82,7 @@ Is Winnable? (`js/winnable.js`) decides whether the current position can still b
 
 5. **Restarts.** A search that chooses badly early on can spend ages in a hopeless corner. So each run gets a budget of positions, starting at 1,000; when it runs out, the search starts again from the top with a little randomness in the order of choices and twice the budget. The remembered lost positions are kept, so no proof is ever redone.
 
-6. **Off the main page.** The check runs in a Web Worker (`js/winnable-worker.js`), so the page stays responsive. If it takes more than 300 ms, a box with a spinner, the time so far, the positions examined and a Cancel button appears. The board and keys are paused while it thinks.
+6. **Off the main page.** The check runs in a Web Worker (`js/winnable-worker.js`), so the page stays responsive. If it takes more than 300 ms, a spinning ring appears; any key or click cancels, and its tooltip shows the time so far and the positions examined. The answer replaces it as a bare icon (a star, a red circle with a slash, or a question mark), which any key or click closes. The icons are inline SVG in `js/ui.js`. The board and keys are paused while it thinks.
 
 A "can be won" or "cannot be won" answer is always right; only "unknown" is uncertain. In testing, every position with fewer than 108 tiles was answered, nearly always within a second or two; 57 of 60 full boards were answered (all "can be won", most in well under a second); and about 1 in 25 early random-play positions (108 tiles or more) came back unknown. The search examines about 150,000 positions a second.
 
