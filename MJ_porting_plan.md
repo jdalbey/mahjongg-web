@@ -20,6 +20,8 @@ This plan moves Mahjongg Solitaire (Java Swing, version 0.55) to a web page that
 
 **Later change (December 20, 2026): toolbar in one row.** The free-pair count moved from the bottom right of the canvas into a box the size of a toolbar button. The toolbar is now one row at the top right of the window (not of the board): count, Hint, Undo. When it would cover the top row of tiles in a narrow window, the board is fitted into the space below it. A matching box in the top left corner of the window shows the number of tiles left on the board, with the same rule.
 
+**Later change (December 23, 2026): labelled readouts.** The free-pair count and the tiles-left count are no longer button-sized boxes. Each is a dark, rounded panel with a label ("Open pairs", "Tiles left") and the number, so they don't look like the buttons.
+
 **Later change (December 20, 2026): Pause.** Pause is back, as P and Game > Pause. It stops the clock and shows a Paused box over the dimmed board; Enter or Resume carries on, and paused time is left out of the Duration.
 
 **Later change (December 22, 2026): merging player IDs.** The Rename button is gone from Options > Player ID.... Switch to this ID now covers everything: an ID that doesn't exist can be created, taking the statistics along (a rename); an existing ID, when the current one has statistics, offers Merge, Switch only or Cancel. Merge happens on the server in one transaction and deletes the merged ID. For a board both have, a win beats an unfinished try, then the newer date, fewer tiles left, fewer hints, and finally the other ID's record; Tries are added up; saved games move only into empty slots.

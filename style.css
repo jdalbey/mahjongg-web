@@ -101,7 +101,7 @@ kbd {
   gap: 8px;
   z-index: 5;
 }
-#toolbar button, #move-count, #tiles-left {
+#toolbar button {
   width: 38px;
   height: 34px;
   display: grid;
@@ -115,15 +115,36 @@ kbd {
 #toolbar button:hover:not(:disabled) { background: #fff; }
 #toolbar button:active:not(:disabled) { background: #dcdcdc; }
 #toolbar button:disabled { opacity: 0.45; }
-#move-count, #tiles-left {
+/* The two number readouts: a dark label-and-number panel, so they don't
+   look like the light, raised buttons. */
+.readout {
   box-sizing: border-box;
-  font: bold 16px sans-serif;
-  font-variant-numeric: tabular-nums;
-  color: #222;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: rgba(20, 24, 32, 0.72);
+  border-radius: 17px;
+  color: #fff;
+  font-family: sans-serif;
   cursor: default;
   user-select: none;
+  white-space: nowrap;
 }
-#tiles-left {
+.readout-label {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #c9d2e3;
+}
+.readout output {
+  min-width: 3ch; /* room for 144, so the panel never changes size */
+  text-align: right;
+  font: bold 17px sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#tiles-readout {
   position: absolute;
   top: 8px;
   left: 8px; /* top left corner of the window, clear of the tiles */

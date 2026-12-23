@@ -53,9 +53,13 @@
 
   <main id="stage">
     <canvas id="board" aria-label="Mahjongg board"></canvas>
-    <output id="tiles-left" title="Tiles left on the board" aria-label="Tiles left on the board"></output>
+    <div class="readout" id="tiles-readout" title="Tiles left on the board">
+      <span class="readout-label">Tiles left</span><output id="tiles-left" aria-label="Tiles left on the board"></output>
+    </div>
     <div id="toolbar">
-      <output id="move-count" title="Matching pairs free to remove now" aria-label="Free matching pairs"></output>
+      <div class="readout" id="pairs-readout" title="Matching pairs free to remove now">
+        <span class="readout-label">Open pairs</span><output id="move-count" aria-label="Open pairs: matching pairs free to remove now"></output>
+      </div>
       <button data-action="hint" title="Show a hint (H)" aria-label="Hint"><img src="images/hint.gif" alt=""></button>
       <button data-action="undo" title="Undo last move (U)" aria-label="Undo"><img src="images/undo.gif" alt=""></button>
     </div>

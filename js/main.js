@@ -92,7 +92,7 @@ class Game {
       width: toolbar.offsetWidth + 8 + 6, // right margin + a small gap
       height: toolbar.offsetTop + toolbar.offsetHeight + 4,
     };
-    const tilesBox = $('tiles-left');
+    const tilesBox = $('tiles-readout');
     this.view.reserveLeft = {
       width: tilesBox.offsetLeft + tilesBox.offsetWidth + 6,
       height: tilesBox.offsetTop + tilesBox.offsetHeight + 4,

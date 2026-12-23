@@ -26,8 +26,8 @@ The page opens on the board after the highest board number in your statistics, s
 
 - The menu bar is at the top: Edit, Game, Tools, Options and Help.
 - The board fills the rest of the window, over a background picture you can change. It grows and shrinks with the window and stays sharp on high-resolution screens.
-- A box in the top left corner of the window shows how many tiles are left on the board: 144 at the start, counting down by 2 with each pair removed.
-- The toolbar sits in one row at the top right corner of the window. The items are (from left to right): a box with the number of matching pairs free to remove right now ("open pairs"), the Hint button and the Undo button.
+- A dark panel labelled **Tiles left** in the top left corner of the window shows how many tiles are left on the board: 144 at the start, counting down by 2 with each pair removed.
+- The toolbar sits in one row at the top right corner of the window. The items are (from left to right): a dark panel labelled **Open pairs** with the number of matching pairs free to remove right now, the Hint button and the Undo button. The two panels only show numbers; they are not buttons.
 - The status bar along the bottom shows, from left to right:
   - on the left, the board number and your player ID.
   - on the right, the elapsed time playing the current board in minutes and seconds.

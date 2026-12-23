@@ -94,14 +94,17 @@ check('clock shows minutes:seconds', /^\d+:\d\d$/.test($('status-clock').textCon
 check('the status bar has no tile count', !$('status-count'));
 check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-count').textContent === String(game.moveCount), `${game.moveCount}`);
 {
-  const [count, hint, undo] = [$('move-count'), doc.querySelector('#toolbar [data-action="hint"]'), doc.querySelector('#toolbar [data-action="undo"]')].map((e) => e.getBoundingClientRect());
+  const [count, hint, undo] = [$('pairs-readout'), doc.querySelector('#toolbar [data-action="hint"]'), doc.querySelector('#toolbar [data-action="undo"]')].map((e) => e.getBoundingClientRect());
   check('count, Hint and Undo sit in one row, in that order', Math.abs(count.top - hint.top) < 1 && Math.abs(undo.top - hint.top) < 1 && count.right <= hint.left && hint.right <= undo.left);
   const stage = $('stage').getBoundingClientRect();
   check('the toolbar floats at the right edge of the window', Math.abs(stage.right - undo.right - 8) < 1.5, `${stage.right - undo.right}`);
-  const tl = $('tiles-left').getBoundingClientRect();
+  const tl = $('tiles-readout').getBoundingClientRect();
   const stageL = $('stage').getBoundingClientRect();
   check('the tiles-left box sits in the top left corner', Math.abs(tl.left - stageL.left - 8) < 1.5 && Math.abs(tl.top - stageL.top - 8) < 1.5, `${tl.left - stageL.left},${tl.top - stageL.top}`);
-  check('the tiles-left box is the size of the free-pair box', Math.abs(tl.width - count.width) < 1 && Math.abs(tl.height - count.height) < 1);
+  check('the tiles-left panel is as tall as the free-pair panel and the buttons', Math.abs(tl.height - count.height) < 1 && Math.abs(count.height - hint.height) < 1, `${tl.height} ${count.height} ${hint.height}`);
+  check('the panels are labelled "Tiles left" and "Open pairs"', $('tiles-readout').querySelector('.readout-label').textContent === 'Tiles left' && $('pairs-readout').querySelector('.readout-label').textContent === 'Open pairs');
+  const btnBg = win.getComputedStyle(doc.querySelector('#toolbar button')).backgroundColor;
+  check('the panels are not styled like the buttons', win.getComputedStyle($('pairs-readout')).backgroundColor !== btnBg && win.getComputedStyle($('pairs-readout')).borderStyle === 'none', btnBg);
   check('the tiles-left box shows the tiles on the board', $('tiles-left').textContent === String(board.tilesLeft), $('tiles-left').textContent);
   // No tile of the top row lies under the toolbar or the tiles-left box.
   const tb = $('toolbar').getBoundingClientRect();
@@ -115,7 +118,6 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   const covered = board.visibleTiles().filter(under(tb));
   check('the tiles-left box covers no tile', board.visibleTiles().filter(under(tl)).length === 0);
   check('the toolbar covers no tile', covered.length === 0, covered.map((t) => `${t.row},${t.col}`).join(' '));
-  check('the count box is the size of the Hint button', Math.abs(count.width - hint.width) < 1 && Math.abs(count.height - hint.height) < 1, `${count.width}x${count.height} vs ${hint.width}x${hint.height}`);
 }
 
 // Selecting and deselecting.
