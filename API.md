@@ -1,0 +1,27 @@
+### API
+
+How the game client communicates with the server.
+
+All replies are JSON; errors look like `{"error": "message"}`.
+
+| Request                                      | Body                   | Reply                                                        |
+| -------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
+| `POST /api/players`                          | `{}`                   | `201 {"id", "records": [], "saves"}`: a new player with a random ID |
+| `GET /api/players/<id>`                      |                        | `200 {"id", "records", "saves"}`, or `404`                   |
+| `POST /api/players/<id>/rename`              | `{"newId"}`            | `200 {"id", "records", "saves"}`; `400` bad ID; `404`; `409` taken |
+| `POST /api/players/<id>/merge`               | `{"into"}`             | `200 {"id", "records", "saves"}` of the player merged into (see below); `400` bad ID or same ID; `404` either player unknown |
+| `POST /api/players/<id>/saves/<slot>`        | a saved game           | `200 {"saved": slot}`: replaces the game in that slot; `400` if invalid; `404` |
+| `POST /api/players/<id>/saves/<slot>/delete` | `{}`                   | `200 {"deleted": true/false}`; `404`                         |
+| `POST /api/players/<id>/records`             | `{"records": [ ... ]}` | `200 {"saved": n}`: each record is inserted or replaces that board's record; `400` if any record is invalid (then none is saved) |
+
+A record: `{"boardNum": 772, "result": "WON", "tilesLeft": 0, "hints": 2, "undos": 5, "tries": 3, "date": "2026-12-20", "duration": 431}`. A `TRY` has an even `tilesLeft` from 2 to 142 and `"duration": null`. IDs are 3 to 24 lower-case letters, numbers, hyphens or underscores; upper case is accepted and lowered. Request bodies are limited to 64 KB.
+
+A saved game: `{"boardNum": 772, "moves": [[1, 2, 1, 13], [4, 1, 5, 1]], "seconds": 95, "hints": 1, "undos": 3, "tryCounted": true, "date": "2026-12-20"}`. Each move is the row and column of the two tiles removed, in order (rows 1 to 9, columns 1 to 15); there are 1 to 71 moves. `saves` in a player reply is `{"manual": game or null, "progress": game or null}`.
+
+**Merging.** `POST /api/players/<id>/merge` with `{"into": "other-id"}` moves everything of `<id>` into `other-id` in one transaction, then deletes `<id>` (with its records and saved games). If anything fails, nothing changes.
+
+- A board only one player has keeps its record.
+- For a board both have, one record is kept: a `WON` beats a `TRY`; then the newer `date`; then fewer `tilesLeft`; then fewer `hints`; if still tied, the record of `other-id`. Its `tries` becomes the sum of both records' `tries`; the other fields come from the record kept.
+- Saved games: `other-id` keeps the games in its own slots; a slot it has empty takes `<id>`'s game.
+
+The game uses `rename` to create a new ID that keeps the current statistics, and `merge` to combine two existing IDs.

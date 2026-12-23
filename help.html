@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How to Play Mahjongg Solitaire</title>
+<style>
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d1d1f; margin: 14px 18px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  p, ul { margin: 0 0 10px; }
+  table { border-collapse: collapse; margin: 4px 0 10px; }
+  th, td { text-align: left; padding: 3px 12px 3px 0; vertical-align: top; }
+  th { border-bottom: 1px solid #ccc; }
+  kbd { font: inherit; font-weight: 600; border: 1px solid #bbb; border-radius: 4px; padding: 0 5px; background: #f6f6f6; }
+</style>
+</head>
+<body>
+<h1>How to play Mahjongg Solitaire</h1>
+<p>Mahjongg Solitaire is a one-player game played with 144 tiles stacked in a pyramid. Clear the board by removing the tiles in matching pairs.</p>
+
+<h2>The tiles</h2>
+<ul>
+  <li>Three suits, Dots, Bamboo and Characters, numbered 1 to 9, four of each.</li>
+  <li>Four winds (North, South, East, West) and three dragons, four of each.</li>
+  <li>Four Seasons and four Flowers, one of each.</li>
+</ul>
+
+<h2>Matching rules</h2>
+<ul>
+  <li>Most tiles match only an identical tile: Bamboo 1 matches Bamboo 1, not Bamboo 3 or Dots 1.</li>
+  <li>Any Season matches any other Season, and any Flower matches any other Flower.</li>
+  <li>A tile can only be removed from the left or right edge of its row. A tile with neighbours on both sides, or a tile on top of it, is blocked.</li>
+  <li>The pyramid has 5 levels and each level has its own edges, so more tiles are free than it first appears.</li>
+</ul>
+<p>You win when the board is empty. You are stuck when tiles remain but no free pair matches. Every board the game deals can be won.</p>
+
+<h2>Playing with the mouse</h2>
+<ul>
+  <li>Click a free tile to select it. It gets a blue border. If an orange border also appears inside the blue one, only two tiles of that kind are left: a pair of that kind has already been removed, so this tile's match is the last one.</li>
+  <li>Click its match to remove both tiles.</li>
+  <li>Click another free tile to move the selection, or the selected tile again to clear it.</li>
+  <li>The number in the box at the top left is how many tiles are left on the board.</li>
+  <li>The number in the box just left of the Hint button, at the top right of the window, is how many matching pairs are free right now.</li>
+</ul>
+
+<h2>Keys</h2>
+<table>
+  <tr><th>Key</th><th>Action</th></tr>
+  <tr><td><kbd>H</kbd></td><td>Hint: tints a free matching pair blue for a moment</td></tr>
+  <tr><td><kbd>U</kbd></td><td>Undo the last move</td></tr>
+  <tr><td><kbd>N</kbd></td><td>New game (the next board number)</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Restart this board</td></tr>
+  <tr><td><kbd>S</kbd></td><td>Select a board by number</td></tr>
+  <tr><td><kbd>P</kbd></td><td>Pause the clock (Enter or Resume carries on)</td></tr>
+  <tr><td><kbd>V</kbd></td><td>View games played</td></tr>
+  <tr><td><kbd>A</kbd></td><td>Animate the solution</td></tr>
+  <tr><td><kbd>W</kbd></td><td>Is Winnable? (works out whether the board can still be cleared)</td></tr>
+  <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Close a dialog or menu</td></tr>
+</table>
+
+<h2>Saving games</h2>
+<p>Game &gt; Save game keeps the game you're playing in your one save slot, and so does Pause (it asks first if a different board is saved); Game &gt; Load saved game goes back to it, and so does the Load button in the statistics window. Winning the saved board deletes the save. If you close the page in the middle of a game, the next visit asks whether to resume it.</p>
+
+<h2>Statistics</h2>
+<p>View games played lists each board you have played: whether you won it, the fewest tiles you had left, hints, undos, tries, the date and, for wins, the time taken. A board counts as a try once you have removed a pair. Statistics are saved on the server under your player ID, shown in the status bar. Options &gt; Player ID... switches to another ID. Typing a new ID creates it and moves your statistics to it; switching to an existing ID can merge your statistics into it. Keep your ID to play as yourself on another computer.</p>
+</body>
+</html>

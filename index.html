@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahjongg Solitaire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav id="menubar" aria-label="Main menu">
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Edit</button>
+      <div class="menu-list" role="menu">
+        <button role="menuitem" data-action="undo"><span>Undo Move</span><kbd>U</kbd></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Game</button>
+      <div class="menu-list" role="menu">
+        <button role="menuitem" data-action="new"><span>New</span><kbd>N</kbd></button>
+        <button role="menuitem" data-action="restart"><span>Restart</span><kbd>R</kbd></button>
+        <button role="menuitem" data-action="select"><span>Select...</span><kbd>S</kbd></button>
+        <button role="menuitem" data-action="pause"><span>Pause</span><kbd>P</kbd></button>
+        <button role="menuitem" data-action="save"><span>Save game</span></button>
+        <button role="menuitem" data-action="load"><span>Load saved game</span></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Tools</button>
+      <div class="menu-list" role="menu">
+        <button role="menuitem" data-action="stats"><span>View games played</span><kbd>V</kbd></button>
+        <button role="menuitem" data-action="animate"><span>Animate Solution</span><kbd>A</kbd></button>
+        <button role="menuitem" data-action="winnable"><span>Is Winnable?</span><kbd>W</kbd></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Options</button>
+      <div class="menu-list" role="menu">
+        <button role="menuitem" data-action="background"><span>Select background...</span><kbd></kbd></button>
+        <button role="menuitem" data-action="player"><span>Player ID...</span><kbd></kbd></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-title" aria-haspopup="true" aria-expanded="false">Help</button>
+      <div class="menu-list" role="menu">
+        <button role="menuitem" data-action="hint"><span>Hint</span><kbd>H</kbd></button>
+        <button role="menuitem" data-action="help"><span>How to Play</span><kbd>?</kbd></button>
+        <button role="menuitem" data-action="about"><span>About...</span><kbd></kbd></button>
+      </div>
+    </div>
+  </nav>
+
+  <main id="stage">
+    <canvas id="board" aria-label="Mahjongg board"></canvas>
+    <output id="tiles-left" title="Tiles left on the board" aria-label="Tiles left on the board"></output>
+    <div id="toolbar">
+      <output id="move-count" title="Matching pairs free to remove now" aria-label="Free matching pairs"></output>
+      <button data-action="hint" title="Show a hint (H)" aria-label="Hint"><img src="images/hint.gif" alt=""></button>
+      <button data-action="undo" title="Undo last move (U)" aria-label="Undo"><img src="images/undo.gif" alt=""></button>
+    </div>
+    <canvas id="fireworks" hidden></canvas>
+    <div id="loading">Loading...<small>If this message stays, start the game with server.py and reload (see README.md).</small></div>
+  </main>
+
+  <footer id="status">
+    <span id="status-left"><span id="status-board"></span><span id="status-player"></span><span id="status-warning" hidden></span></span>
+    <span id="status-clock">0:00</span>
+  </footer>
+</div>
+
+<dialog id="dlg-message">
+  <form method="dialog">
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <div class="buttons"><button value="ok" autofocus>OK</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-select">
+  <form id="select-form" novalidate>
+    <h2>Select Board</h2>
+    <label for="select-number">Enter desired board number (1 - 32767)</label>
+    <input id="select-number" type="number" min="1" max="32767" step="1" required>
+    <p id="select-error" class="error" aria-live="polite"></p>
+    <div class="buttons">
+      <button type="button" id="select-cancel">Cancel</button>
+      <button type="submit">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="buttons" id="confirm-buttons"></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-paused">
+  <form method="dialog">
+    <h2>Paused</h2>
+    <p>The clock is stopped. Press Enter or click Resume.</p>
+    <p class="note" id="paused-saved"></p>
+    <div class="buttons"><button value="resume" autofocus>Resume</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-thinking">
+  <form method="dialog">
+    <h2>Is Winnable?</h2>
+    <div class="thinking"><span class="spinner" aria-hidden="true"></span><span>Looking for a way to clear the board...</span></div>
+    <p class="note" id="thinking-detail" aria-live="polite"></p>
+    <div class="buttons"><button value="cancel" autofocus>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-player">
+  <form id="player-form" novalidate>
+    <h2>Player ID</h2>
+    <p>Your player ID is <strong id="player-current"></strong>. Your statistics are saved on the server under this ID. Write it down to play as yourself in another browser or on another computer.</p>
+    <p>To play as another ID, type it and choose Switch. If it doesn't exist yet, you can create it and take your statistics with you; if it does and you have statistics here, you can merge them into it.</p>
+    <p class="note">There is no password: anyone who knows an ID can use it.</p>
+    <label for="player-input">Player ID (3 to 24 letters, numbers, hyphens or underscores)</label>
+    <input id="player-input" maxlength="24" autocomplete="off" spellcheck="false" autocapitalize="off">
+    <p id="player-error" class="error" aria-live="polite"></p>
+    <div class="buttons">
+      <button type="button" id="player-cancel">Cancel</button>
+      <button type="button" id="player-switch" title="Play as this ID">Switch to this ID</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-stats">
+  <form method="dialog">
+    <h2>Games Played Statistics</h2>
+    <p class="note" id="stats-note"></p>
+    <p class="saved-game" id="stats-saved" hidden><span id="stats-saved-text"></span> <button value="load" id="stats-load">Load</button></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Board</th><th>Result</th><th>Tiles left</th><th>Hints</th><th>Undos</th><th>Tries</th><th>Date</th><th>Duration</th></tr>
+        </thead>
+        <tbody id="stats-body"></tbody>
+      </table>
+    </div>
+    <div class="buttons"><button value="close" autofocus>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-background">
+  <form method="dialog">
+    <h2>Select background</h2>
+    <div id="background-grid"></div>
+    <div class="buttons"><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-help">
+  <form method="dialog">
+    <h2>How to Play</h2>
+    <iframe id="help-frame" title="How to Play"></iframe>
+    <div class="buttons"><button value="close" autofocus>Close</button></div>
+  </form>
+</dialog>
+
+<script>
+  // If a script fails to load or start (for example an old cached copy that
+  // doesn't match the others), say so instead of leaving "Loading..." up.
+  window.addEventListener('error', (e) => {
+    const loading = document.getElementById('loading');
+    if (!loading || loading.hidden) return;
+    loading.firstChild.textContent = 'The game could not start.';
+    loading.querySelector('small').textContent =
+      `${e.message || 'A file failed to load.'} Try reloading with Ctrl+Shift+R (Cmd+Shift+R on a Mac).`;
+  }, true);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

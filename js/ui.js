@@ -1,0 +1,395 @@
+// Menus, toolbar, keyboard and dialogs.
+
+import { formatDuration } from './stats.js';
+import { backgroundUrl } from './backgrounds.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Menus and toolbar ----------
+
+/**
+ * Wire up the menu bar and the toolbar. Every element with a data-action
+ * attribute calls onAction(name) when clicked.
+ */
+export function setupMenus(onAction) {
+  const menus = [...document.querySelectorAll('#menubar .menu')];
+  let openMenu = null;
+
+  function open(menu) {
+    if (openMenu && openMenu !== menu) close();
+    openMenu = menu;
+    menu.classList.add('open');
+    menu.querySelector('.menu-title').setAttribute('aria-expanded', 'true');
+  }
+
+  function close() {
+    if (!openMenu) return;
+    openMenu.classList.remove('open');
+    openMenu.querySelector('.menu-title').setAttribute('aria-expanded', 'false');
+    openMenu = null;
+  }
+
+  for (const menu of menus) {
+    const title = menu.querySelector('.menu-title');
+    title.addEventListener('click', () => (openMenu === menu ? close() : open(menu)));
+    // Once a menu is open, moving to another title opens that one, as on the desktop.
+    title.addEventListener('mouseenter', () => {
+      if (openMenu && openMenu !== menu) open(menu);
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = [...menu.querySelectorAll('.menu-list button:not(:disabled)')];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        if (!menu.classList.contains('open')) open(menu);
+        items[(i + 1) % items.length]?.focus();
+        e.preventDefault();
+      } else if (e.key === 'ArrowUp') {
+        items[(i - 1 + items.length) % items.length]?.focus();
+        e.preventDefault();
+      } else if (e.key === 'Escape') {
+        close();
+        title.focus();
+        e.stopPropagation();
+      }
+    });
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (openMenu && !openMenu.contains(e.target)) close();
+  });
+
+  document.querySelectorAll('[data-action]').forEach((el) => {
+    el.addEventListener('click', () => {
+      close();
+      onAction(el.dataset.action);
+      // Leave focus on the page, so letter keys keep working.
+      if (el.closest('#menubar') || el.closest('#toolbar')) el.blur();
+    });
+  });
+
+  return { close, isOpen: () => openMenu !== null };
+}
+
+/** Enable or disable every menu item and toolbar button for the given actions. */
+export function setActionsEnabled(actions, enabled) {
+  for (const name of actions) {
+    document.querySelectorAll(`[data-action="${name}"]`).forEach((el) => {
+      el.disabled = !enabled;
+    });
+  }
+}
+
+// ---------- Keyboard ----------
+
+/**
+ * Call keyMap[key]() for single-letter keys. Keys are ignored while a
+ * dialog is open, while typing in a field, and with Ctrl, Alt or Meta held,
+ * so browser shortcuts keep their normal meaning.
+ * intercept(e) runs first; if it returns true the key is consumed.
+ */
+export function bindKeys(keyMap, intercept) {
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const t = e.target;
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+    if (intercept && intercept(e)) {
+      e.preventDefault();
+      return;
+    }
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const action = keyMap[key];
+    if (action) {
+      e.preventDefault();
+      action();
+    }
+  });
+}
+
+// ---------- Dialogs ----------
+
+/**
+ * Resolves once the dialog has closed, with its return value. Watches the
+ * dialog's open attribute as well as the close event, because the close event
+ * is delivered later, as a separate task, and some browsers hold it back.
+ */
+function whenClosed(dialog) {
+  return new Promise((resolve) => {
+    let done = false;
+    const observer = new MutationObserver(() => {
+      if (!dialog.open) finish();
+    });
+    function finish() {
+      if (done) return;
+      done = true;
+      observer.disconnect();
+      dialog.removeEventListener('close', finish);
+      resolve(dialog.returnValue);
+    }
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    dialog.addEventListener('close', finish);
+  });
+}
+
+function openDialog(dialog) {
+  const closed = whenClosed(dialog);
+  dialog.returnValue = '';
+  dialog.showModal();
+  return closed;
+}
+
+/** A message with an OK button. Resolves when it is closed. */
+export function showMessage(title, text) {
+  $('message-title').textContent = title;
+  $('message-text').textContent = text;
+  return openDialog($('dlg-message'));
+}
+
+/**
+ * A question with a row of buttons, given as [value, label] pairs; the first
+ * is the default. Resolves to the value of the button chosen, or '' for Esc.
+ */
+export function askChoice(title, text, buttons) {
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = text;
+  const row = $('confirm-buttons');
+  row.replaceChildren(
+    ...buttons.map(([value, label], i) => {
+      const b = document.createElement('button');
+      b.value = value;
+      b.textContent = label;
+      if (i === 0) b.autofocus = true;
+      return b;
+    }),
+  );
+  return openDialog($('dlg-confirm'));
+}
+
+/** A question with Yes and No buttons. Resolves to true for Yes. */
+export async function askYesNo(title, text) {
+  return (await askChoice(title, text, [['yes', 'Yes'], ['no', 'No']])) === 'yes';
+}
+
+/** Ask for a board number. Resolves to the number, or null if cancelled. */
+export function askBoardNumber() {
+  const dialog = $('dlg-select');
+  const form = $('select-form');
+  const input = $('select-number');
+  const error = $('select-error');
+  input.value = '';
+  error.textContent = '';
+
+  return new Promise((resolve) => {
+    let result = null;
+    function onSubmit(e) {
+      e.preventDefault();
+      const text = input.value.trim();
+      const n = Number(text);
+      if (!/^\d+$/.test(text) || n < 1 || n > 32767) {
+        error.textContent = 'Please enter a whole number from 1 to 32767.';
+        input.focus();
+        return;
+      }
+      result = n;
+      dialog.close();
+    }
+    function onCancel() {
+      dialog.close();
+    }
+    form.addEventListener('submit', onSubmit);
+    $('select-cancel').addEventListener('click', onCancel);
+    openDialog(dialog).then(() => {
+      form.removeEventListener('submit', onSubmit);
+      $('select-cancel').removeEventListener('click', onCancel);
+      resolve(result);
+    });
+    input.focus();
+  });
+}
+
+/** Show a YYYY-MM-DD date in the browser's own short date format. */
+function formatDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text || '');
+  if (!m) return text ?? '';
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return date.toLocaleDateString(undefined, { year: '2-digit', month: 'numeric', day: 'numeric' });
+}
+
+/**
+ * The Player ID dialog. switchTo(id) is async; if it rejects, the Error's
+ * message is shown and the dialog stays open, and if it resolves to 'stay'
+ * the dialog stays open too. Resolves when the dialog is closed.
+ */
+export function askPlayer(currentId, { switchTo }) {
+  const dialog = $('dlg-player');
+  const form = $('player-form');
+  const input = $('player-input');
+  const error = $('player-error');
+  const buttons = [$('player-switch')];
+  $('player-current').textContent = currentId ?? '(none: the statistics server is not reachable)';
+  buttons.forEach((b) => (b.disabled = !currentId));
+  input.value = '';
+  error.textContent = '';
+
+  async function run(action) {
+    const value = input.value.trim().toLowerCase();
+    if (!value) {
+      error.textContent = 'Please enter a player ID.';
+      input.focus();
+      return;
+    }
+    buttons.forEach((b) => (b.disabled = true));
+    error.textContent = '';
+    try {
+      if ((await action(value)) !== 'stay') dialog.close();
+    } catch (err) {
+      error.textContent = err.message;
+      input.focus();
+    } finally {
+      buttons.forEach((b) => (b.disabled = !currentId));
+    }
+  }
+  const onSwitch = () => run(switchTo);
+  const onCancel = () => dialog.close();
+  // Enter in the box is the same as Switch.
+  const onSubmit = (e) => {
+    e.preventDefault();
+    if (!buttons[0].disabled) onSwitch();
+  };
+
+  buttons[0].addEventListener('click', onSwitch);
+  $('player-cancel').addEventListener('click', onCancel);
+  form.addEventListener('submit', onSubmit);
+  const closed = openDialog(dialog).then(() => {
+    buttons[0].removeEventListener('click', onSwitch);
+    $('player-cancel').removeEventListener('click', onCancel);
+    form.removeEventListener('submit', onSubmit);
+  });
+  input.focus();
+  return closed;
+}
+
+/**
+ * The "thinking" dialog for Is Winnable?, with a spinner, the time so far and
+ * a Cancel button. onCancel is called if the player cancels (Cancel or Esc).
+ * Returns { update(positions, ms), close() }.
+ */
+export function showThinking(limitMs, onCancel) {
+  const dialog = $('dlg-thinking');
+  const detail = $('thinking-detail');
+  const limit = Math.round(limitMs / 1000);
+  let closing = false;
+  detail.textContent = `Up to ${limit} seconds.`;
+  openDialog(dialog).then(() => {
+    if (!closing) onCancel();
+  });
+  return {
+    update(positions, ms) {
+      detail.textContent = `${Math.floor(ms / 1000)} of up to ${limit} seconds; ${positions.toLocaleString()} positions examined.`;
+    },
+    close() {
+      closing = true;
+      if (dialog.open) dialog.close();
+    },
+  };
+}
+
+/** The Paused dialog. Resolves when the player resumes (Resume, Enter or Esc). */
+export function showPaused() {
+  return openDialog($('dlg-paused'));
+}
+
+/** Describe a saved game: "board 772, 64 tiles left, saved 12/20/26". */
+export function describeSave(game) {
+  return `board ${game.boardNum}, ${144 - 2 * game.moves.length} tiles left, saved ${formatDate(game.date)}`;
+}
+
+/**
+ * The Games Played table. saved is the manual saved game, or null. Resolves
+ * to 'load' if the player chose Load for the saved game.
+ */
+export function showStats(rows, note, saved = null) {
+  $('stats-note').textContent = note;
+  $('stats-saved').hidden = !saved;
+  $('stats-saved-text').textContent = saved ? `Saved game: ${describeSave(saved)}.` : '';
+  const body = $('stats-body');
+  body.replaceChildren();
+  if (rows.length === 0) {
+    const tr = body.insertRow();
+    const td = tr.insertCell();
+    td.colSpan = 8;
+    td.className = 'empty';
+    td.textContent = 'No boards played yet.';
+  }
+  for (const r of rows) {
+    const tr = body.insertRow();
+    const cells = [
+      r.boardNum,
+      r.result,
+      r.tilesLeft,
+      r.hints,
+      r.undos,
+      r.tries,
+      formatDate(r.date),
+      r.result === 'WON' ? formatDuration(r.duration) : '',
+    ];
+    for (const value of cells) tr.insertCell().textContent = value;
+  }
+  return openDialog($('dlg-stats'));
+}
+
+/**
+ * Pick a background picture. files is a promise of the picture names, so the
+ * dialog can open at once and fill in when the folder has been read.
+ * Resolves to the chosen file name, or null.
+ */
+export function chooseBackground(files, current) {
+  const dialog = $('dlg-background');
+  const grid = $('background-grid');
+  const message = (text) => {
+    const p = document.createElement('p');
+    p.className = 'grid-message';
+    p.textContent = text;
+    grid.replaceChildren(p);
+  };
+  message('Looking for pictures...');
+  let chosen = null;
+  const closed = openDialog(dialog);
+
+  Promise.resolve(files).then((list) => {
+    if (!dialog.open) return;
+    if (list.length === 0) {
+      message('No pictures found in the backgrounds folder.');
+      return;
+    }
+    grid.replaceChildren();
+    for (const file of list) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      if (file === current) button.classList.add('current');
+      const img = document.createElement('img');
+      img.src = backgroundUrl(file);
+      img.alt = '';
+      const label = document.createElement('span');
+      label.textContent = file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      button.title = file;
+      button.append(img, label);
+      button.addEventListener('click', () => {
+        chosen = file;
+        dialog.close();
+      });
+      grid.append(button);
+    }
+    // Start keyboard focus on the current picture rather than the grid itself.
+    (grid.querySelector('.current') || grid.querySelector('button')).focus();
+  });
+
+  return closed.then(() => chosen);
+}
+
+/** How to Play. */
+export function showHelp() {
+  const frame = $('help-frame');
+  if (!frame.getAttribute('src')) frame.src = 'help.html';
+  return openDialog($('dlg-help'));
+}
