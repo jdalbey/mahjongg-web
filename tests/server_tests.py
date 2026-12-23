@@ -74,7 +74,7 @@ def run(c, db_path):
     check("a second player gets a different ID", s == 201 and p2["id"] != pid)
     s, got = c.json("GET", f"/api/players/{pid}")
     no_saves = {"manual": None, "progress": None}
-    check("get an existing player", s == 200 and got == {"id": pid, "records": [], "saves": no_saves}, got)
+    check("get an existing player", s == 200 and got == {"id": pid, "records": [], "saves": no_saves, "settings": {"background": None}}, got)
     s, got = c.json("GET", f"/api/players/{pid.upper()}")
     check("IDs ignore case", s == 200 and got["id"] == pid)
     s, got = c.json("GET", "/api/players/nobody-here")
@@ -246,6 +246,39 @@ def run(c, db_path):
     s, got = c.json("GET", f"/api/players/{bid}")
     check("a refused merge changes nothing", len(got["records"]) == 8, len(got["records"]))
 
+    print("Player settings")
+    s, p = c.json("POST", "/api/players", {})
+    me = p["id"]
+    check("a new player has no background chosen", p.get("settings") == {"background": None}, p.get("settings"))
+    s, p = c.json("POST", f"/api/players/{me}/settings", {"background": "bkgd1.jpg"})
+    check("a background can be saved", s == 200 and p == {"settings": {"background": "bkgd1.jpg"}}, (s, p))
+    s, p = c.json("GET", f"/api/players/{me}")
+    check("it comes back with the player", p.get("settings") == {"background": "bkgd1.jpg"}, p.get("settings"))
+    for bad in ("../server.py", "nope.jpg", "data/mjstats.sqlite3", "bkgd1.jpg/../x.jpg", "x" * 200 + ".jpg", 5, "", "bkgd1.txt"):
+        s, p = c.json("POST", f"/api/players/{me}/settings", {"background": bad})
+        check(f"a bad background name is refused: {str(bad)[:30]!r}", s == 400, (s, p))
+    s, p = c.json("GET", f"/api/players/{me}")
+    check("a refused name changes nothing", p.get("settings") == {"background": "bkgd1.jpg"}, p.get("settings"))
+    s, p = c.json("POST", "/api/players/nobody-here/settings", {"background": "bkgd1.jpg"})
+    check("settings for an unknown player is 404", s == 404, s)
+    s, p = c.json("POST", f"/api/players/{me}/settings", {"background": None})
+    check("null goes back to the default picture", s == 200 and p["settings"]["background"] is None, p)
+    c.json("POST", f"/api/players/{me}/settings", {"background": "bkgd1.jpg"})
+    s, p = c.json("POST", f"/api/players/{me}/rename", {"newId": me + "-x"})
+    check("a rename keeps the background", s == 200 and p.get("settings") == {"background": "bkgd1.jpg"}, p.get("settings"))
+    me += "-x"
+    other_pic = sorted(f.name for f in (ROOT / "backgrounds").iterdir() if f.name != "bkgd1.jpg")[0]
+    s, a = c.json("POST", "/api/players", {})
+    s, b = c.json("POST", "/api/players", {})
+    c.json("POST", f"/api/players/{b['id']}/settings", {"background": other_pic})
+    s, p = c.json("POST", f"/api/players/{me}/merge", {"into": b["id"]})
+    check("a merge keeps the background of the ID merged into", p.get("settings") == {"background": other_pic}, p.get("settings"))
+    s, a = c.json("POST", "/api/players", {})
+    c.json("POST", f"/api/players/{a['id']}/settings", {"background": "bkgd1.jpg"})
+    s, d = c.json("POST", "/api/players", {})
+    s, p = c.json("POST", f"/api/players/{a['id']}/merge", {"into": d["id"]})
+    check("an ID with no background takes the merged one's", p.get("settings") == {"background": "bkgd1.jpg"}, p.get("settings"))
+
     print("Files")
     s, ctype, body = c.call("GET", "/")
     check("serves the game page", s == 200 and b"<canvas" in body)
@@ -320,6 +353,28 @@ def hardening(c, port):
           round(time.time() - t, 1))
 
 
+def upgrade(tmp):
+    print("Older databases")
+    import sqlite3
+    path = str(Path(tmp) / "old.sqlite3")
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE players (id TEXT PRIMARY KEY, created TEXT NOT NULL DEFAULT (date('now')))")
+    db.execute("INSERT INTO players (id) VALUES ('old-player-1')")
+    db.commit()
+    db.close()
+    port = free_port()
+    proc, c = start(port, path, "--rate", "0")
+    try:
+        s, p = c.json("GET", "/api/players/old-player-1")
+        check("a database from before settings is upgraded, keeping its players",
+              s == 200 and p.get("settings") == {"background": None}, (s, p))
+        s, p = c.json("POST", "/api/players/old-player-1/settings", {"background": "bkgd1.jpg"})
+        check("and settings can be saved in it", s == 200, (s, p))
+    finally:
+        proc.terminate()
+        proc.wait(5)
+
+
 def limits(tmp):
     print("Request limits")
     port = free_port()
@@ -355,6 +410,7 @@ def main():
         finally:
             proc.terminate()
             proc.wait(5)
+        upgrade(tmp)
         limits(tmp)
     print(f"\n{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)

@@ -133,8 +133,9 @@ class Store:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS players (
-                    id      TEXT PRIMARY KEY,
-                    created TEXT NOT NULL DEFAULT (date('now'))
+                    id         TEXT PRIMARY KEY,
+                    created    TEXT NOT NULL DEFAULT (date('now')),
+                    background TEXT  -- the player's chosen background picture, or NULL
                 );
                 CREATE TABLE IF NOT EXISTS records (
                     player    TEXT NOT NULL
@@ -166,6 +167,10 @@ class Store:
                     PRIMARY KEY (player, slot)
                 );
             """)
+            # Databases made before player settings existed: add the column.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(players)")}
+            if "background" not in columns:
+                db.execute("ALTER TABLE players ADD COLUMN background TEXT")
             db.commit()
 
     def connect(self):
@@ -197,8 +202,13 @@ class Store:
                             "undos": u, "tryCounted": bool(c), "date": d}
         return result
 
+    def settings(self, db, player_id):
+        row = db.execute("SELECT background FROM players WHERE id = ?", (player_id,)).fetchone()
+        return {"background": row[0] if row else None}
+
     def player(self, db, player_id):
-        return {"id": player_id, "records": self.records(db, player_id), "saves": self.saves(db, player_id)}
+        return {"id": player_id, "records": self.records(db, player_id), "saves": self.saves(db, player_id),
+                "settings": self.settings(db, player_id)}
 
     def exists(self, db, player_id):
         return db.execute("SELECT 1 FROM players WHERE id = ?", (player_id,)).fetchone() is not None
@@ -218,7 +228,8 @@ class Store:
                     db.execute("INSERT INTO players (id) VALUES (?)", (player_id,))
                 except sqlite3.IntegrityError:
                     continue  # taken; try another
-                return {"id": player_id, "records": [], "saves": {slot: None for slot in SAVE_SLOTS}}
+                return {"id": player_id, "records": [], "saves": {slot: None for slot in SAVE_SLOTS},
+                        "settings": {"background": None}}
         raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "Could not find a free player ID. Try again.")
 
     def rename_player(self, old_id, new_id):
@@ -303,6 +314,13 @@ class Store:
                     " SELECT ?, slot, board, moves, seconds, hints, undos, counted, date FROM saves WHERE player = ?",
                     (into_id, from_id),
                 )
+                # Settings: the ID being switched to keeps its own; one not set
+                # takes the merged ID's.
+                db.execute(
+                    "UPDATE players SET background = COALESCE(background,"
+                    " (SELECT background FROM players WHERE id = ?)) WHERE id = ?",
+                    (from_id, into_id),
+                )
                 db.execute("DELETE FROM players WHERE id = ?", (from_id,))  # cascades to its rows
                 result = self.player(db, into_id)
                 db.execute("COMMIT")
@@ -326,6 +344,14 @@ class Store:
                 (player_id, slot, g["boardNum"], json.dumps(g["moves"]), g["seconds"], g["hints"],
                  g["undos"], int(g["tryCounted"]), g["date"]),
             )
+
+    def write_settings(self, player_id, settings):
+        with closing(self.connect()) as db:
+            changed = db.execute("UPDATE players SET background = ? WHERE id = ?",
+                                 (settings["background"], player_id)).rowcount
+            if not changed:
+                raise ApiError(HTTPStatus.NOT_FOUND, "No player with that ID.")
+            return self.settings(db, player_id)
 
     def delete_save(self, player_id, slot):
         with closing(self.connect()) as db:
@@ -386,6 +412,20 @@ def check_record(r):
         raise bad("date")
     return {"boardNum": board, "result": result, "tilesLeft": tiles, "hints": r["hints"],
             "undos": r["undos"], "tries": r["tries"], "date": date, "duration": duration}
+
+
+BACKGROUND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()+,'&-]{0,119}\.(?:jpe?g|png|gif|webp|avif|bmp)", re.IGNORECASE)
+
+
+def check_settings(data):
+    """Return clean player settings, or raise ApiError. background is the
+    file name of a picture in the backgrounds folder, or null for the default."""
+    background = data.get("background")
+    if background is not None:
+        if (not isinstance(background, str) or not BACKGROUND_PATTERN.fullmatch(background)
+                or ".." in background or not (ROOT / "backgrounds" / background).is_file()):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "No background picture with that name.")
+    return {"background": background}
 
 
 def merge_choice(mine, theirs):
@@ -603,6 +643,9 @@ class Handler(SimpleHTTPRequestHandler):
                     c = check_record(r)
                     clean[c["boardNum"]] = c  # the last one for a board wins
                 return HTTPStatus.OK, {"saved": self.store.save_records(player_id, list(clean.values()))}
+        # POST /api/players/<id>/settings  {"background": file or null}
+        if len(parts) == 3 and parts[0] == "players" and parts[2] == "settings":
+            return HTTPStatus.OK, {"settings": self.store.write_settings(normalize_id(parts[1]), check_settings(data))}
         # POST /api/players/<id>/merge  {"into": other}: move <id>'s statistics into other
         if len(parts) == 3 and parts[0] == "players" and parts[2] == "merge":
             into = check_id(normalize_id(data.get("into")))

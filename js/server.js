@@ -44,6 +44,8 @@ export class StatsServer {
     this.playerId = null;
     /** Records waiting to be saved, keyed "id board": { id, record }. */
     this.pending = new Map();
+    /** Player settings waiting to be saved: { id, settings }, or null. */
+    this.pendingSettings = null;
     this.saving = null;
     this.again = false;
     this.retryTimer = null;
@@ -87,6 +89,7 @@ export class StatsServer {
         this.pending.set(`${player.id} ${item.record.boardNum}`, { id: player.id, record: item.record });
       }
     }
+    if (this.pendingSettings?.id === oldId) this.pendingSettings.id = player.id;
     return this.use(player);
   }
 
@@ -138,6 +141,16 @@ export class StatsServer {
     navigator.sendBeacon(url, new Blob([JSON.stringify(game ?? {})], { type: 'application/json' }));
   }
 
+  /**
+   * Save the current player's settings, such as { background: 'bkgd1.jpg' }.
+   * Like records, they are sent again later if the server can't be reached.
+   */
+  saveSettings(settings) {
+    if (!this.playerId) return;
+    this.pendingSettings = { id: this.playerId, settings: { ...settings } };
+    this.flush();
+  }
+
   /** Queue one record for the current player and try to save it. */
   save(record) {
     if (!this.playerId) return;
@@ -165,8 +178,28 @@ export class StatsServer {
   }
 
   async sendPending() {
-    if (this.pending.size === 0) return;
+    if (this.pending.size === 0 && !this.pendingSettings) return;
     clearTimeout(this.retryTimer);
+    const settings = this.pendingSettings;
+    if (settings) {
+      try {
+        await request('POST', `${playerUrl(settings.id)}/settings`, settings.settings);
+        if (this.pendingSettings === settings) this.pendingSettings = null;
+      } catch (err) {
+        if (err.status === 400 || err.status === 404) {
+          if (this.pendingSettings === settings) this.pendingSettings = null; // never accepted
+          console.warn('Settings not saved:', err.message);
+        } else {
+          this.setFailing(true);
+          this.retryTimer = setTimeout(() => this.flush(), RETRY_MS);
+          return;
+        }
+      }
+    }
+    if (this.pending.size === 0) {
+      this.setFailing(false);
+      return;
+    }
     const batch = new Map(this.pending);
     const byPlayer = new Map();
     for (const { id, record } of batch.values()) {
@@ -207,7 +240,13 @@ export class StatsServer {
    * the browser completes even after the page is gone.
    */
   sendOnExit() {
-    if (this.pending.size === 0 || !navigator.sendBeacon) return;
+    if (!navigator.sendBeacon) return;
+    const settings = this.pendingSettings;
+    if (settings) {
+      const blob = new Blob([JSON.stringify(settings.settings)], { type: 'application/json' });
+      if (navigator.sendBeacon(`${playerUrl(settings.id)}/settings`, blob)) this.pendingSettings = null;
+    }
+    if (this.pending.size === 0) return;
     const byPlayer = new Map();
     for (const { id, record } of this.pending.values()) {
       if (!byPlayer.has(id)) byPlayer.set(id, []);

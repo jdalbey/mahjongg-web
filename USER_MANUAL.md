@@ -145,7 +145,7 @@ The "can be won" and "cannot be won" answers are always right. Near the end of a
 | Item | What it does |
 | --- | --- |
 | Player ID... | Shows your player ID and lets you switch to another one, create a new one, or merge your statistics into another (see Your player ID). |
-| Select background... | Opens a picture chooser with previews of the pictures in the `backgrounds` folder. The current picture is marked. Click one to use it, or press Esc to keep the current one.  The choice is not remembered: each new session starts with `bkgd1.jpg` |
+| Select background... | Opens a picture chooser with previews of the pictures in the `backgrounds` folder. The current picture is marked. Click one to use it, or press Esc to keep the current one.  Your choice is saved with your player ID, so it comes back next time, on any computer where you use that ID. Until you choose one, the game uses `bkgd1.jpg`. |
 
 **Help menu**
 
@@ -195,7 +195,7 @@ Options > Player ID... shows your ID. Type an ID in the box (3 to 24 letters, nu
 4. then the one with fewer hints;
 5. if they are still tied, the other ID's record.
 
-The Tries of both records are added together. If both IDs have a saved game (or a game in progress), the other ID keeps its own; an empty slot takes yours. The game you were playing is recorded first, so it is merged too.
+The Tries of both records are added together. If both IDs have a saved game (or a game in progress), the other ID keeps its own; an empty slot takes yours. The same goes for the background picture: the other ID keeps its own choice, and takes yours only if it never chose one. The game you were playing is recorded first, so it is merged too.
 
 **Switch only** plays as the other ID and leaves both IDs as they are, so you can switch back later. The game you were playing counts as a try for the ID you were using.
 

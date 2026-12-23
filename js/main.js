@@ -150,17 +150,31 @@ class Game {
   }
 
   async start() {
-    try {
-      this.view.background = await loadImage(backgroundUrl(this.backgroundFile));
-    } catch {
-      // The default picture is missing: use the first one in the folder, if any.
-      const [first] = await listBackgrounds();
-      this.backgroundFile = first ?? null;
-      if (first) this.view.background = await loadImage(backgroundUrl(first)).catch(() => null);
+    const player = await this.connectPlayer();
+    // The player's own picture if they chose one and it is still there.
+    const chosen = player?.settings?.background;
+    if (!(chosen && (await this.useBackground(chosen)))) {
+      if (!(await this.useBackground(DEFAULT_BACKGROUND))) {
+        // The default picture is missing: use the first one in the folder, if any.
+        const [first] = await listBackgrounds();
+        this.backgroundFile = null;
+        if (first) await this.useBackground(first);
+      }
     }
     this.view.resize();
-    await this.connectPlayer();
     await this.openFirstBoard();
+  }
+
+  /** Show a background picture. Resolves to true if it loaded. */
+  async useBackground(file) {
+    try {
+      const img = await loadImage(backgroundUrl(file));
+      this.backgroundFile = file;
+      this.view.setBackground(img);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -318,6 +332,7 @@ class Game {
       this.stats.load(player.records);
       this.saves = player.saves ?? { manual: null, progress: null };
       this.showPlayer();
+      return player;
     } catch (err) {
       this.stats.load([]);
       this.showPlayer();
@@ -448,6 +463,9 @@ class Game {
     this.stats.load(player.records);
     this.saves = player.saves ?? { manual: null, progress: null };
     this.showPlayer();
+    // Switch to that player's picture; with none chosen, keep the current one.
+    const chosen = player.settings?.background;
+    if (chosen && chosen !== this.backgroundFile) this.useBackground(chosen);
     this.openFirstBoard({ record: false });
   }
 
@@ -736,13 +754,8 @@ class Game {
   async selectBackground() {
     const file = await chooseBackground(listBackgrounds(), this.backgroundFile);
     if (!file) return;
-    try {
-      const img = await loadImage(backgroundUrl(file));
-      this.backgroundFile = file;
-      this.view.setBackground(img);
-    } catch {
-      showMessage('Select background', `Could not load ${file}.`);
-    }
+    if (await this.useBackground(file)) this.server.saveSettings({ background: file });
+    else showMessage('Select background', `Could not load ${file}.`);
   }
 
   /**

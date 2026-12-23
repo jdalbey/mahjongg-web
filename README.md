@@ -68,6 +68,8 @@ Pictures larger than 1920×1080 only make the page slower to load, so shrink big
 
 The game starts with `bkgd1.jpg`, or with the first picture in the folder if that one is missing.
 
+The picture a player chooses is saved with their player ID on the server, so it comes back on their next visit and on any computer where they use that ID. A player who never chose one sees `bkgd1.jpg`. If a saved picture is later removed from the folder, the game quietly falls back to `bkgd1.jpg`.
+
 ## How IsWinnable? works
 
 Is Winnable? (`js/winnable.js`) decides whether the current position can still be cleared. It gives one of three answers: **can be won** (it found a sequence of moves that clears the board), **cannot be won**, or **unknown** (it ran out of time, 10 seconds by default).
@@ -151,7 +153,7 @@ Press **F** to play the win fireworks without winning. The board, selected tile,
 - Right-click no longer changes the mouse pointer. Instead, a selected tile with only two of its kind left gets an orange border inside the blue one.
 - There is no File menu. Exit is gone (close the tab instead). Saving moved to Game > Save game and Load saved game, with one save slot kept on the server instead of a `BRDnnnnn.sav` file per board, and an unfinished game can be resumed when the page is opened again.
 - Game Sounds, Run Win Sequence and Maintenance Mode are gone. Pause is now P (it was Ctrl+P).
-- Statistics are saved on a server under a player ID, instead of in `mjstats.txt`, so several people can keep their own statistics. The background choice is not saved.
+- Statistics are saved on a server under a player ID, instead of in `mjstats.txt`, so several people can keep their own statistics. The chosen background picture is saved with the player ID too.
 - As in the Java version, the game starts on the board after your highest one; a new player starts at board 1. Board numbers produce different layouts from the Java version, so old statistics do not match the new boards.
 - Is Winnable? searches for a way to clear the board, so it can answer "can be won" as well as "cannot be won", instead of only spotting some dead ends. It also considers buried tiles and no longer gives false alarms near the top tile and the edge tiles.
 - Fireworks play on the board instead of in a separate window.

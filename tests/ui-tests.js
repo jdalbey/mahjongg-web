@@ -490,6 +490,30 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   buttons.find((b) => b.title === other)?.click();
   await sleep(1500);
   check('choosing a picture changes the background', other && game.backgroundFile === other && !openDialog(), `file=${game.backgroundFile} open=${openDialog()?.id}`);
+  await game.server.flush();
+  const saved = await win.fetch(`../api/players/${game.server.playerId}`).then((r) => r.json());
+  check('the chosen picture is saved with the player', saved.settings?.background === other, JSON.stringify(saved.settings));
+
+  // Switching to a player who chose a different picture shows theirs.
+  const api = (path, body) =>
+    win.fetch(`../api/players${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  const third = buttons.find((b) => b.title !== other)?.title;
+  const someone = await api('', {});
+  await api(`/${someone.id}/settings`, { background: third });
+  const meId = game.server.playerId;
+  game.loadPlayer(game.server.use(await game.server.lookUp(someone.id)));
+  await sleep(1500);
+  closeDialogs();
+  check("switching player shows that player's picture", game.backgroundFile === third, game.backgroundFile);
+  const nobody = await api('', {});
+  game.loadPlayer(game.server.use(await game.server.lookUp(nobody.id)));
+  await sleep(300);
+  closeDialogs();
+  check('a player who never chose one keeps the picture showing', game.backgroundFile === third, game.backgroundFile);
+  game.loadPlayer(game.server.use(await game.server.lookUp(meId)));
+  await sleep(1500);
+  closeDialogs();
+  check('switching back shows your own picture again', game.backgroundFile === other, game.backgroundFile);
 }
 
 // How to Play.
@@ -781,6 +805,9 @@ function playPairs(n) {
   const id = game.server.playerId;
   const count = game.stats.records.size;
   const next = game.firstBoard();
+  const picture = [...doc.querySelectorAll('#background-grid button')].map((b) => b.title).find((f) => f !== game.backgroundFile);
+  await game.useBackground(picture);
+  game.server.saveSettings({ background: picture });
   await game.server.flush();
   win.location.reload();
   await new Promise((r) => frame.addEventListener('load', r, { once: true }));
@@ -790,6 +817,7 @@ function playPairs(n) {
   check('after a reload the same player is used', g2.server.playerId === id);
   check('after a reload the statistics are back', g2.stats.records.size === count && g2.stats.records.get(1234)?.result === 'WON', `${g2.stats.records.size} vs ${count}`);
   check('after a reload the board is the one after the highest played', g2.board.boardNum === next, `${g2.board.boardNum} vs ${next}`);
+  check("after a reload the player's chosen picture is back", g2.backgroundFile === picture, `${g2.backgroundFile} vs ${picture}`);
 }
 
 // Resuming after the page is closed.
