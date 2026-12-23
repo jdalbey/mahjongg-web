@@ -207,6 +207,7 @@ dialog p { margin: 0 0 12px; }
 #dlg-player { max-width: 460px; }
 #dlg-thinking { min-width: 340px; }
 #dlg-confirm p { max-width: 44ch; }
+#message-text { white-space: pre-line; } /* show \n line breaks in messages */
 .saved-game { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-weight: 600; }
 .saved-game[hidden] { display: none; }
 #dlg-paused::backdrop { background: rgba(0, 0, 0, 0.75); } /* hide the board while paused */

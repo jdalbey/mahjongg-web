@@ -625,7 +625,7 @@ class Game {
       case 'about':
         return showMessage(
           'About Mahjongg',
-          `You are playing Mahjongg Solitaire, web version ${VERSION}. Board ${this.board.boardNum}.`,
+          `You are playing Mahjongg Solitaire, web version ${VERSION}. \nBoard ${this.board.boardNum}.\nwww.github.com/jdalbey/mahjongg-web`,
         );
     }
   }
