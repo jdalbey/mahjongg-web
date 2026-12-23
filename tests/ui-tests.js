@@ -324,6 +324,18 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   check('any key closes the icon', !openDialog());
   check('the key that closes it does nothing else', board.boardNum === before);
 
+  // Left alone, an answer goes away by itself after two seconds.
+  key('w');
+  await waitFor(() => !game.checking);
+  check('the answer icon shows', openDialog()?.id === 'dlg-verdict' && $('dlg-verdict').dataset.result === 'win');
+  await sleep(1500);
+  check('it is still showing after 1.5 seconds', openDialog()?.id === 'dlg-verdict');
+  await sleep(800);
+  check('it goes away by itself after 2 seconds', !openDialog());
+  key('h');
+  check('the game carries on after it goes', game.view.hinted.length === 2);
+  game.view.clearHint();
+
   // A full board: also answered.
   game.deal(2);
   key('w');

@@ -288,8 +288,10 @@ const VERDICT_ICONS = {
 };
 
 let verdictReady = false;
+let verdictTimer = null;
+const VERDICT_SHOW_MS = 2000; // how long an answer icon stays before it goes away by itself
 
-/** Any key or click closes the icon; the key or click does nothing else. */
+/** Any key or click closes the icon early; the key or click does nothing else. */
 function setUpVerdict(dialog) {
   if (verdictReady) return;
   verdictReady = true;
@@ -309,14 +311,19 @@ function setUpVerdict(dialog) {
   );
   dialog.addEventListener('click', dismiss);
   dialog.addEventListener('cancel', dismiss); // Esc
+  dialog.addEventListener('close', () => {
+    clearTimeout(verdictTimer);
+    verdictTimer = null;
+  });
 }
 
 /**
  * Show the Is Winnable? icon: 'thinking' (a spinner), 'win' (a star), 'lose'
  * (a red circle with a slash) or 'unknown' (a question mark). label is the
  * answer in words, for screen readers and as a tooltip. If the icon is
- * already showing it changes in place. Resolves when the player dismisses it
- * with any key or click.
+ * already showing it changes in place. An answer icon goes away by itself
+ * after two seconds; any key or click closes it sooner. The spinner stays until
+ * the answer replaces it or the player cancels. Resolves when the icon closes.
  */
 export function showVerdict(kind, label) {
   const dialog = $('dlg-verdict');
@@ -326,6 +333,8 @@ export function showVerdict(kind, label) {
   icon.innerHTML = VERDICT_ICONS[kind];
   icon.setAttribute('aria-label', label);
   dialog.title = label;
+  clearTimeout(verdictTimer);
+  verdictTimer = kind === 'thinking' ? null : setTimeout(() => dialog.open && dialog.close(), VERDICT_SHOW_MS);
   if (dialog.open) return whenClosed(dialog);
   return openDialog(dialog);
 }
