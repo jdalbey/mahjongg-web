@@ -5,6 +5,11 @@ Run from anywhere:
     python3 server.py                      # http://127.0.0.1:8000/
     python3 server.py --host 0.0.0.0       # reachable from other machines
     python3 server.py --port 8765 --db /tmp/test.sqlite3
+    python3 server.py --behind-proxy       # behind Caddy or nginx on this machine
+
+Only the game's own files are served (see ALLOWED_FILES and ALLOWED_DIRS);
+the tests/ folder only with --serve-tests. API requests are limited per
+address (--rate, --new-players; 0 turns a limit off).
 
 Uses only the Python standard library. Statistics are kept in an SQLite file,
 by default data/mjstats.sqlite3 next to this script.
@@ -30,7 +35,9 @@ A record is one board's statistics, as the game keeps them:
 
 import argparse
 import json
-import random
+import secrets
+import threading
+import time
 import re
 import sqlite3
 import sys
@@ -62,16 +69,58 @@ ANIMALS = """badger bear beaver crane deer dolphin eagle falcon ferret fox gecko
     heron ibis koala lemur lynx marten moose newt otter owl panda puffin quail
     raven robin seal stoat tiger toad walrus wolf wren yak""".split()
 
-# Paths under the game folder that are never served as files.
-BLOCKED_DIRS = {"data", "__pycache__"}
+# The only files served: these at the top of the game folder, and anything
+# inside these folders (the tests folder too with --serve-tests). Of the
+# folders, only those in LISTED_DIRS show a file listing (the background
+# chooser reads it). Everything else, such as server.py, data/, .git and the
+# documents, is "404 File not found".
+ALLOWED_FILES = {"index.html", "help.html", "style.css"}
+ALLOWED_DIRS = {"js", "tiles", "images", "backgrounds"}
+LISTED_DIRS = {"backgrounds"}
+TEST_DIR = "tests"
 BLOCKED_SUFFIXES = {".py", ".pyc", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".db"}
+
+REQUEST_TIMEOUT = 30          # seconds a connection may sit idle before it is dropped
+DEFAULT_RATE = 120            # API requests per minute per address
+DEFAULT_NEW_PLAYERS = 10      # new players per hour per address
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, retry_after=None):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.retry_after = retry_after
+
+
+class RateLimiter:
+    """A token bucket per address: up to `burst` requests at once, refilled
+    at `per_minute` requests a minute. per_minute 0 means no limit."""
+
+    def __init__(self, per_minute, burst):
+        self.rate = per_minute / 60.0
+        self.burst = burst
+        self.buckets = {}  # address -> (tokens, time of last update)
+        self.lock = threading.Lock()
+        self.calls = 0
+
+    def allow(self, address):
+        """True if the request may go ahead; otherwise the seconds to wait."""
+        if self.rate <= 0:
+            return True
+        now = time.monotonic()
+        with self.lock:
+            self.calls += 1
+            if self.calls % 1000 == 0:  # forget addresses whose bucket is full again
+                full = self.burst / self.rate
+                self.buckets = {a: b for a, b in self.buckets.items() if now - b[1] < full}
+            tokens, last = self.buckets.get(address, (self.burst, now))
+            tokens = min(self.burst, tokens + (now - last) * self.rate)
+            if tokens >= 1:
+                self.buckets[address] = (tokens - 1, now)
+                return True
+            self.buckets[address] = (tokens, now)
+            return max(1, int((1 - tokens) / self.rate + 0.999))
 
 
 # ---------- Database ----------
@@ -163,7 +212,8 @@ class Store:
     def create_player(self):
         with closing(self.connect()) as db:
             for _ in range(50):
-                player_id = f"{random.choice(ADJECTIVES)}-{random.choice(ANIMALS)}-{random.randint(0, 9999)}"
+                player_id = (f"{secrets.choice(ADJECTIVES)}-{secrets.choice(ANIMALS)}"
+                             f"-{secrets.randbelow(10000)}")
                 try:
                     db.execute("INSERT INTO players (id) VALUES (?)", (player_id,))
                 except sqlite3.IntegrityError:
@@ -386,7 +436,13 @@ def check_save(g):
 
 class Handler(SimpleHTTPRequestHandler):
     store = None  # set in main()
-    server_version = "MJServer/1.0"
+    server_version = "MJServer"
+    sys_version = ""                 # don't announce the Python version
+    timeout = REQUEST_TIMEOUT        # drop connections that stall (slowloris)
+    serve_tests = False              # --serve-tests
+    behind_proxy = False             # --behind-proxy
+    api_limit = RateLimiter(0, 1)    # replaced in main()
+    create_limit = RateLimiter(0, 1)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -402,9 +458,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
-    def send_json(self, status, payload):
+    def send_json(self, status, payload, retry_after=None):
         body = json.dumps(payload).encode()
         self.send_response(status)
+        if retry_after:
+            self.send_header("Retry-After", str(retry_after))
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -420,10 +478,13 @@ class Handler(SimpleHTTPRequestHandler):
             raise ApiError(HTTPStatus.BAD_REQUEST, "Bad Content-Length.")
         if length > MAX_BODY:
             raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Request is too large.")
-        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            raw = self.rfile.read(length) if length else b"{}"
+        except TimeoutError:
+            raise ApiError(HTTPStatus.REQUEST_TIMEOUT, "The request took too long to arrive.")
         try:
             data = json.loads(raw or b"{}")
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, RecursionError):  # bad JSON, bad text, a number too long to read, deep nesting
             raise ApiError(HTTPStatus.BAD_REQUEST, "Invalid JSON.")
         if not isinstance(data, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "Request body must be a JSON object.")
@@ -436,23 +497,65 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         return [unquote(p) for p in path.split("/")[2:] if p]
 
-    def run_api(self, handler):
+    def client_address_text(self):
+        """The visitor's address. Behind a proxy, the last X-Forwarded-For
+        entry, which the proxy on this machine adds itself."""
+        if self.behind_proxy:
+            forwarded = self.headers.get("X-Forwarded-For", "")
+            last = forwarded.split(",")[-1].strip()
+            if last:
+                return last
+        return self.client_address[0]
+
+    def check_limits(self, creating=False):
+        address = self.client_address_text()
+        wait = self.api_limit.allow(address)
+        if wait is True and creating:
+            wait = self.create_limit.allow(address)
+        if wait is not True:
+            raise ApiError(HTTPStatus.TOO_MANY_REQUESTS, "Too many requests. Try again shortly.", wait)
+
+    def check_origin(self):
+        """Refuse API writes sent by pages on other websites. Requests with no
+        Origin header (scripts, curl) are allowed."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return
+        host = (self.headers.get("Host") or "").lower()
+        if origin == "null" or urlparse(origin).netloc.lower() != host:
+            raise ApiError(HTTPStatus.FORBIDDEN, "Requests from other websites are not accepted.")
+
+    def run_api(self, handler, creating=False, writing=False):
+        retry_after = None
         try:
+            self.check_limits(creating)
+            if writing:
+                self.check_origin()
             status, payload = handler()
         except ApiError as e:
-            status, payload = e.status, {"error": e.message}
+            status, payload, retry_after = e.status, {"error": e.message}, e.retry_after
         except Exception as e:  # keep the server up and always answer
             self.log_error("API error: %r", e)
             status, payload = HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Server error."}
-        self.send_json(status, payload)
+        self.send_json(status, payload, retry_after)
 
     def is_blocked(self):
-        parts = [p for p in unquote(urlparse(self.path).path).split("/") if p]
-        if any(p.startswith(".") for p in parts):
+        """True unless the path is one of the game's own files (see ALLOWED_FILES)."""
+        raw = self.path.split("?", 1)[0].split("#", 1)[0]
+        parts = [p for p in unquote(raw).split("/") if p]
+        if any(p.startswith(".") or "\\" in p or "\0" in p for p in parts):
             return True
-        if parts and parts[0] in BLOCKED_DIRS:
+        if not parts:
+            return False  # the game page
+        top = parts[0]
+        if len(parts) == 1 and top in ALLOWED_FILES:
+            return False
+        folders = ALLOWED_DIRS | ({TEST_DIR} if self.serve_tests else set())
+        if top not in folders:
             return True
-        return bool(parts) and any(parts[-1].endswith(s) for s in BLOCKED_SUFFIXES)
+        if len(parts) == 1:  # the folder itself: a file listing
+            return top not in LISTED_DIRS and not (self.serve_tests and top == TEST_DIR)
+        return any(parts[-1].endswith(s) for s in BLOCKED_SUFFIXES)
 
     # --- methods ---
 
@@ -473,7 +576,7 @@ class Handler(SimpleHTTPRequestHandler):
         parts = self.api_parts()
         if parts is None:
             return self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
-        return self.run_api(lambda: self.api_post(parts))
+        return self.run_api(lambda: self.api_post(parts), creating=parts == ["players"], writing=True)
 
     def api_get(self, parts):
         if len(parts) == 2 and parts[0] == "players":
@@ -528,9 +631,24 @@ def main(argv=None):
                         help="address to listen on (default 127.0.0.1; use 0.0.0.0 for all)")
     parser.add_argument("--port", type=int, default=8000, help="port (default 8000)")
     parser.add_argument("--db", default=str(DEFAULT_DB), help=f"SQLite file (default {DEFAULT_DB})")
+    parser.add_argument("--rate", type=int, default=DEFAULT_RATE,
+                        help=f"API requests per minute per address (default {DEFAULT_RATE}; 0 for no limit)")
+    parser.add_argument("--new-players", type=int, default=DEFAULT_NEW_PLAYERS,
+                        help=f"new players per hour per address (default {DEFAULT_NEW_PLAYERS}; 0 for no limit)")
+    parser.add_argument("--behind-proxy", action="store_true",
+                        help="take the visitor's address from X-Forwarded-For (only behind a proxy on this machine)")
+    parser.add_argument("--timeout", type=float, default=REQUEST_TIMEOUT,
+                        help=f"seconds an idle connection is kept (default {REQUEST_TIMEOUT})")
+    parser.add_argument("--serve-tests", action="store_true",
+                        help="also serve the tests/ folder (for the browser tests; never on a public server)")
     args = parser.parse_args(argv)
 
     Handler.store = Store(args.db)
+    Handler.api_limit = RateLimiter(args.rate, burst=max(1, args.rate // 2))
+    Handler.create_limit = RateLimiter(args.new_players / 60.0, burst=max(1, args.new_players // 2))
+    Handler.behind_proxy = args.behind_proxy
+    Handler.serve_tests = args.serve_tests
+    Handler.timeout = args.timeout
     server = Server((args.host, args.port), Handler)
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0", "") else args.host
     print(f"Mahjongg running at http://{shown}:{args.port}/  (statistics in {args.db})", flush=True)

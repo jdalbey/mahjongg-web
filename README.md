@@ -17,6 +17,11 @@ Then open <http://localhost:8000/> in the browser. Command options:
 | `--host` | `127.0.0.1` | Address to listen on. `127.0.0.1` accepts only this computer; use `0.0.0.0` to accept other machines. |
 | `--port` | `8000` | Port. |
 | `--db` | `data/mjstats.sqlite3` | The statistics database. Made on first run. |
+| `--rate` | `120` | API requests allowed per minute from one address, with bursts of up to half that. `0` turns the limit off. Game files aren't limited. |
+| `--new-players` | `10` | New players allowed per hour from one address. `0` turns the limit off. |
+| `--behind-proxy` | off | Take the visitor's address from the `X-Forwarded-For` header, so the limits apply per visitor. Use only when a proxy on the same machine (Caddy, nginx) passes requests on. |
+| `--timeout` | `30` | Seconds a connection may sit idle before the server drops it. |
+| `--serve-tests` | off | Also serve the `tests/` folder, for running the browser tests. Never use it on a public server: the tests write to the database. |
 
 
 
@@ -38,7 +43,8 @@ Then open <http://localhost:8000/> in the browser. Command options:
     5. When you pause: Pause (P) records the try in progress, and saves the game in the save slot (asking first if a different board is saved there).
     6. When you save: Game > Save game records the try in progress.
     7. When you load a saved game: the game you leave is recorded as a try.
-- The server never serves `server.py`, the `data/` folder, other `.py` or database files, or names starting with a dot.
+- The server serves only the game's own files: `index.html`, `help.html`, `style.css` and the `js/`, `tiles/`, `images/` and `backgrounds/` folders (only `backgrounds/` shows a file listing). Everything else, including `server.py`, `data/`, `tests/`, `.git` and these documents, gets "404 File not found".
+- API writes sent from pages on other websites are refused (checked with the `Origin` header). A request over the limits gets `429 Too Many Requests` with a `Retry-After` header; the game treats it like any failed save and tries again later.
 - To back up the statistics, copy `data/mjstats.sqlite3` while the server is stopped.
 
 ### Saved games
@@ -102,7 +108,7 @@ python3 tests/run_browser_tests.py
 To watch the browser-tests in a normal browser instead, start a server with a throwaway database, on a different port from your real game, so the tests never touch your statistics:
 
 ```
-python3 server.py --port 8765 --db /tmp/mj-test.sqlite3
+python3 server.py --port 8765 --db /tmp/mj-test.sqlite3 --serve-tests --rate 0 --new-players 0
 ```
 
 Then open <http://localhost:8765/tests/model-tests.html>. It deals boards 1 to 1,000, checks each one can be cleared by its solution, and tests blocking, undo, the tile count, hints and Is Winnable?: the quick dead-end tests, and the exact search on hand-built positions (including a 14-tile position with one blocked tile, four of a kind where the pairing order matters, and two kinds that block each other), on positions along 20 solutions, and on random-play positions, where every winning answer is replayed to check it really clears the board.

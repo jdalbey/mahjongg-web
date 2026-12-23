@@ -255,32 +255,107 @@ def run(c, db_path):
     check("files tell the browser to check for a newer copy", cache == "no-cache", cache)
     s, ctype, body = c.call("GET", "/backgrounds/")
     check("lists the backgrounds folder", s == 200 and b"<a href" in body)
-    for path in ("/server.py", "/data/", "/data/mjstats.sqlite3", "/tests/server_tests.py", "/.hidden"):
+    for path in ("/server.py", "/data/", "/data/mjstats.sqlite3", "/tests/server_tests.py", "/.hidden",
+                 "/tests/ui-tests.html", "/tests/", "/README.md", "/API.md", "/.git/config", "//.git/config",
+                 "/js/../server.py", "/js/", "/tiles/", "/%2e%2e/server.py", "/js/%2e%2e/data/mjstats.sqlite3"):
         s, _, _ = c.call("GET", path)
         check(f"does not serve {path}", s == 404, s)
+    for path in ("/index.html", "/help.html", "/style.css", "/js/main.js", "/images/hint.gif"):
+        s, _, _ = c.call("GET", path)
+        check(f"serves {path}", s == 200, s)
     check("the test database is outside the game folder", ROOT not in Path(db_path).resolve().parents)
+
+
+def start(port, db, *extra):
+    proc = subprocess.Popen(
+        [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", db, *extra],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    c = Client(f"http://127.0.0.1:{port}")
+    for _ in range(50):
+        try:
+            c.call("GET", "/")
+            break
+        except OSError:
+            time.sleep(0.1)
+    return proc, c
+
+
+def hardening(c, port):
+    print("Hardening")
+    req = urllib.request.Request(c.base + "/")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        server = r.headers.get("Server", "")
+    check("the Server header doesn't name the Python version", "Python" not in server, server)
+    s, p = c.json("POST", "/api/players/amber-fox-1/records", raw=b'{"records":[{"boardNum":' + b"9" * 5000 + b"}]}")
+    check("a number thousands of digits long is a bad request, not a server error", s == 400, (s, p))
+    s, p = c.json("POST", "/api/players/amber-fox-1/records", raw=b"[" * 20000)
+    check("very deep nesting is a bad request", s == 400, (s, p))
+    host = f"127.0.0.1:{port}"
+    s, p = c.json("POST", "/api/players", {}, headers={"Origin": "https://evil.example", "Content-Type": "text/plain"})
+    check("a write from another website is refused", s == 403, (s, p))
+    s, p = c.json("POST", "/api/players", {}, headers={"Origin": "null"})
+    check("a write from a sandboxed page (Origin: null) is refused", s == 403, (s, p))
+    s, p = c.json("POST", "/api/players", {}, headers={"Origin": f"http://{host}"})
+    check("a write from the game's own pages is accepted", s == 201, (s, p))
+    s, p = c.json("GET", "/api/players/nobody-here", headers={"Origin": "https://evil.example"})
+    check("reads from elsewhere are still answered (the browser keeps the reply from that page)", s == 404, s)
+    ids = set()
+    for _ in range(20):
+        ids.add(c.json("POST", "/api/players", {})[1]["id"])
+    check("random IDs are all different", len(ids) == 20)
+    # An idle connection is dropped (this server runs with --timeout 2).
+    sock = socket.create_connection(("127.0.0.1", port))
+    sock.sendall(b"POST /api/players HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n")
+    sock.settimeout(10)
+    t = time.time()
+    try:
+        sock.recv(200)
+        sock.recv(200)
+        dropped = True
+    except (socket.timeout, OSError):
+        dropped = False
+    sock.close()
+    check("a connection that stops sending is dropped after the timeout", dropped and time.time() - t < 6,
+          round(time.time() - t, 1))
+
+
+def limits(tmp):
+    print("Request limits")
+    port = free_port()
+    proc, c = start(port, str(Path(tmp) / "limits.sqlite3"), "--rate", "20", "--new-players", "4")
+    try:
+        made = [c.json("POST", "/api/players", {})[0] for _ in range(3)]
+        check("a few new players are allowed at once", made[:2] == [201, 201], made)
+        check("then new players must wait", made[2] == 429, made)
+        statuses = [c.json("GET", "/api/players/nobody-here")[0] for _ in range(15)]
+        check("lookups are limited too (burst of 10 at 20 a minute)", 404 in statuses and statuses[-1] == 429, statuses)
+        req = urllib.request.Request(c.base + "/api/players/nobody-here")
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            retry = None
+        except urllib.error.HTTPError as e:
+            retry = e.headers.get("Retry-After")
+        check("a refused request says when to try again", retry is not None and int(retry) >= 1, retry)
+        s, _, _ = c.call("GET", "/js/main.js")
+        check("game files are not limited", s == 200, s)
+    finally:
+        proc.terminate()
+        proc.wait(5)
 
 
 def main():
     port = free_port()
     with tempfile.TemporaryDirectory() as tmp:
         db = str(Path(tmp) / "test.sqlite3")
-        proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", db],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
+        proc, c = start(port, db, "--rate", "0", "--new-players", "0", "--timeout", "2")
         try:
-            c = Client(f"http://127.0.0.1:{port}")
-            for _ in range(50):
-                try:
-                    c.call("GET", "/")
-                    break
-                except OSError:
-                    time.sleep(0.1)
             run(c, db)
+            hardening(c, port)
         finally:
             proc.terminate()
             proc.wait(5)
+        limits(tmp)
     print(f"\n{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)
 

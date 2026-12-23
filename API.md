@@ -4,6 +4,12 @@ How the game client communicates with the server.
 
 All replies are JSON; errors look like `{"error": "message"}`.
 
+Any request can also get:
+
+- `429 Too Many Requests`, with a `Retry-After` header in seconds, when one address sends more than the server allows (`--rate` requests a minute; `--new-players` new players an hour for `POST /api/players`).
+- `403` for a `POST` whose `Origin` header names another website (or is `null`). Requests with no `Origin` header, such as from scripts, are accepted.
+- `400` for a body that isn't valid JSON, including numbers too long to read; `408` if the body stops arriving.
+
 | Request                                      | Body                   | Reply                                                        |
 | -------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
 | `POST /api/players`                          | `{}`                   | `201 {"id", "records": [], "saves"}`: a new player with a random ID |

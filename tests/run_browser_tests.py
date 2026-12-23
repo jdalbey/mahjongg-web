@@ -85,7 +85,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         port = free_port()
         server = subprocess.Popen(
-            [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", str(Path(tmp) / "test.sqlite3")],
+            [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", str(Path(tmp) / "test.sqlite3"),
+             "--serve-tests", "--rate", "0", "--new-players", "0"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         ok = True
