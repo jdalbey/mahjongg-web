@@ -491,12 +491,10 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   await sleep(500);
   const buttons = [...doc.querySelectorAll('#background-grid button')];
   const names = buttons.map((b) => b.title);
-  const expected = await win.fetch('../backgrounds/').then((r) => r.text()).then((html) =>
-    [...new Set([...html.matchAll(/href="([^"]+\.(?:jpe?g|png|gif|webp|avif|bmp))"/gi)].map((m) => decodeURIComponent(m[1])))].sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }),
-    ),
+  const expected = (await win.fetch('../api/backgrounds').then((r) => r.json())).backgrounds.sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }),
   );
-  check('the picture list is read from the backgrounds folder', names.join() === expected.join() && names.length > 0, names.join(', '));
+  check('the picture list shows every picture in the backgrounds folder', names.join() === expected.join() && names.length > 0, names.join(', '));
   check('the current picture is marked', doc.querySelector('#background-grid button.current')?.title === game.backgroundFile);
   const other = buttons.find((b) => b.title !== game.backgroundFile)?.title;
   buttons.find((b) => b.title === other)?.click();

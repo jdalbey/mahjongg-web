@@ -4,7 +4,7 @@ A browser version of the [Java Mahjongg Solitaire](https://sourceforge.net/proje
 
 ## Running it locally
 
-`server.py` serves the game and saves each player's statistics. It needs only Python 3 (standard library; SQLite 3.24 or later, which any current Python has).
+`server.py` serves the game and saves each player's statistics. (On shared web hosting, `api.cgi` takes its place; see [SHARED_HOSTING.md](SHARED_HOSTING.md).) It needs only Python 3 (standard library; SQLite 3.24 or later, which any current Python has).
 
 ```
 python3 server.py
@@ -56,13 +56,15 @@ Then open <http://localhost:8000/> in the browser. Command options:
 
 ### Putting it on the internet
 
+On shared web hosting, where long-running programs aren't allowed, use `api.cgi` instead of `server.py`: see [SHARED_HOSTING.md](SHARED_HOSTING.md). On a machine you control, such as a VPS:
+
 Run it with `--host 0.0.0.0` on a machine that can be reached, or better, keep the default `127.0.0.1` and put a web server such as nginx or Caddy in front of it to add HTTPS. The game uses relative URLs, so it also works under a sub-path such as `https://example.com/mj/` if the proxy passes that path through to the server's root. `server.py` is a small threaded server meant for a handful of players, not heavy traffic.
 
 ## Background pictures
 
 The "select background" functions lists every picture in the `backgrounds/` folder (JPEG, PNG, GIF, WebP, AVIF or BMP). To add one, drop the file in the folder; to remove one, delete it. The list is read fresh each time the dialog opens, so there is no need to reload.
 
-The list comes from the folder listing that local web servers such as `python3 -m http.server` provide. On a server that doesn't list folders, put a `backgrounds/index.json` file next to the pictures with their names, for example `["lake.jpg", "cliffs.jpg"]`.  
+The list comes from the API request `GET api/backgrounds`, answered by `server.py` or `api.cgi`. Without either, the game falls back to the folder listing that web servers such as `python3 -m http.server` provide, and then to a `backgrounds/index.json` file listing the pictures' names, for example `["lake.jpg", "cliffs.jpg"]`.  
 
 Pictures larger than 1920×1080 only make the page slower to load, so shrink big photos before adding them.
 
@@ -103,9 +105,9 @@ python3 tests/server_tests.py
 python3 tests/run_browser_tests.py
 ```
 
-`python3 tests/server_tests.py` tests the server on its own. It starts its own copy on a free port with a temporary database and checks every API request, the validation rules, renaming, 40 saves arriving at once, and that private files are not served.
+`python3 tests/server_tests.py` tests the server on its own. It starts its own copy on a free port with a temporary database and checks every API request, the validation rules, renaming, 40 saves arriving at once, and that private files are not served. It then runs the same API tests against `api.cgi`, through `tests/cgi_host.py`, a stand-in for a shared host's web server that starts the script for every request.
 
-`run_browser_tests.py` starts its own server on a free port with a throwaway database, runs both test pages in headless Chromium in real time, and prints the results (about 30 seconds). It reads each page's result from its title through Chromium's debugging port, so it needs no extra Python packages. 
+`run_browser_tests.py` starts its own server on a free port with a throwaway database (with `--cgi`, `api.cgi` behind `tests/cgi_host.py` instead), runs both test pages in headless Chromium in real time, and prints the results (about 30 seconds). It reads each page's result from its title through Chromium's debugging port, so it needs no extra Python packages. 
 
 To watch the browser-tests in a normal browser instead, start a server with a throwaway database, on a different port from your real game, so the tests never touch your statistics:
 
@@ -127,8 +129,11 @@ Press **F** to play the win fireworks without winning. The board, selected tile,
 
 | File | Contents |
 | --- | --- |
-| `server.py` | Web server: serves the game and saves statistics in SQLite |
-| `data/mjstats.sqlite3` | The statistics database (made by `server.py`; not served) |
+| `server.py` | Stand-alone web server: serves the game and the statistics API |
+| `api.cgi` | The statistics API as a CGI script, for shared hosting (see `SHARED_HOSTING.md`) |
+| `mjapi.py` | The API rules and SQLite database code, shared by `server.py` and `api.cgi` |
+| `.htaccess` | Apache settings for shared hosting: runs `api.cgi`, hides private files |
+| `data/mjstats.sqlite3` | The statistics database used by `server.py` (not served) |
 | `index.html`, `style.css` | Page layout: menu bar, board, toolbar, status bar, dialogs |
 | `js/main.js` | Start-up and game control |
 | `js/board.js` | Board model: positions, blocking, remove, undo |
@@ -145,7 +150,7 @@ Press **F** to play the win fireworks without winning. The board, selected tile,
 | `js/fireworks.js` | Win animation |
 | `help.html` | How to Play |
 | `USER_MANUAL.md` | User manual |
-| `tests/` | Model, page and server tests; `run_browser_tests.py` runs the pages |
+| `tests/` | Model, page and server tests; `run_browser_tests.py` runs the pages; `cgi_host.py` runs `api.cgi` as a host would |
 
 ## Changes from the Java version
 

@@ -1,0 +1,30 @@
+# Mahjongg Solitaire on a shared Apache (or LiteSpeed) host.
+# Put this file in the game's folder, next to index.html and api.cgi.
+
+Options -Indexes +ExecCGI
+AddHandler cgi-script .cgi
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # The statistics API: /api/players/x runs api.cgi with PATH_INFO /players/x.
+  RewriteRule ^api(/.*)?$ api.cgi$1 [L,QSA]
+  # Folders that are never served, in case they were uploaded.
+  RewriteRule ^(tests|data|iswinnable_benchmarking|__pycache__|\.git)(/|$) - [R=404,L]
+</IfModule>
+
+# Never serve the Python code, databases, documents or notes.
+<FilesMatch "\.(py|pyc|md|txt|log|db|sqlite3|sqlite3-wal|sqlite3-shm)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  # The browser may keep copies of the game's files but must check they are
+  # current on each load, so an update never mixes old and new scripts.
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "same-origin"
+</IfModule>

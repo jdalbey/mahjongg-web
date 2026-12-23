@@ -1,19 +1,21 @@
 ### API
 
-How the game client communicates with the server.
+How the game client communicates with the server. `server.py` and `api.cgi` answer the same requests in the same way; both use `mjapi.py`.
 
 All replies are JSON; errors look like `{"error": "message"}`.
 
 Any request can also get:
 
-- `429 Too Many Requests`, with a `Retry-After` header in seconds, when one address sends more than the server allows (`--rate` requests a minute; `--new-players` new players an hour for `POST /api/players`).
+- `429 Too Many Requests`, with a `Retry-After` header in seconds, when one address sends more than the server allows (`--rate` requests a minute; `--new-players` new players an hour for `POST /api/players`; for `api.cgi`, `MJ_RATE` and `MJ_NEW_PLAYERS`).
 - `403` for a `POST` whose `Origin` header names another website (or is `null`). Requests with no `Origin` header, such as from scripts, are accepted.
 - `400` for a body that isn't valid JSON, including numbers too long to read; `408` if the body stops arriving.
+- `405` for a method other than `GET` or `POST`.
 
 | Request                                      | Body                   | Reply                                                        |
 | -------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
 | `POST /api/players`                          | `{}`                   | `201 {"id", "records": [], "saves", "settings"}`: a new player with a random ID |
 | `GET /api/players/<id>`                      |                        | `200 {"id", "records", "saves", "settings"}`, or `404`       |
+| `GET /api/backgrounds`                       |                        | `200 {"backgrounds": [file names]}`: the pictures in `backgrounds/`, sorted |
 | `POST /api/players/<id>/rename`              | `{"newId"}`            | `200 {"id", "records", "saves", "settings"}`; `400` bad ID; `404`; `409` taken |
 | `POST /api/players/<id>/merge`               | `{"into"}`             | `200 {"id", "records", "saves", "settings"}` of the player merged into (see below); `400` bad ID or same ID; `404` either player unknown |
 | `POST /api/players/<id>/saves/<slot>`        | a saved game           | `200 {"saved": slot}`: replaces the game in that slot; `400` if invalid; `404` |

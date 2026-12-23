@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for server.py. Starts its own server on a free port with a throwaway
-database, so your real statistics are never touched.
+"""Tests for server.py and api.cgi. Starts its own servers on free ports with
+throwaway databases, so your real statistics are never touched. The API tests
+run twice: against server.py, and against api.cgi through tests/cgi_host.py
+(a stand-in for a shared host's Apache).
 
     python3 tests/server_tests.py
 """
@@ -65,7 +67,7 @@ def record(board, result="TRY", **kw):
     return r
 
 
-def run(c, db_path):
+def run(c):
     print("Players")
     s, p = c.json("POST", "/api/players", {})
     check("create gives a random ID", s == 201 and p.get("records") == [] and p["id"].count("-") == 2, p)
@@ -279,6 +281,13 @@ def run(c, db_path):
     s, p = c.json("POST", f"/api/players/{a['id']}/merge", {"into": d["id"]})
     check("an ID with no background takes the merged one's", p.get("settings") == {"background": "bkgd1.jpg"}, p.get("settings"))
 
+    print("Background list")
+    s, p = c.json("GET", "/api/backgrounds")
+    on_disk = sorted((f.name for f in (ROOT / "backgrounds").iterdir()), key=lambda n: (n.lower(), n))
+    check("the API lists the background pictures", s == 200 and p.get("backgrounds") == on_disk, p)
+
+
+def files(c, db_path):
     print("Files")
     s, ctype, body = c.call("GET", "/")
     check("serves the game page", s == 200 and b"<canvas" in body)
@@ -299,9 +308,10 @@ def run(c, db_path):
     check("the test database is outside the game folder", ROOT not in Path(db_path).resolve().parents)
 
 
-def start(port, db, *extra):
+def start(port, db, *extra, cgi=False):
+    script = ROOT / "tests" / "cgi_host.py" if cgi else ROOT / "server.py"
     proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", db, *extra],
+        [sys.executable, str(script), "--port", str(port), "--db", db, *extra],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     c = Client(f"http://127.0.0.1:{port}")
@@ -314,12 +324,13 @@ def start(port, db, *extra):
     return proc, c
 
 
-def hardening(c, port):
+def hardening(c, port, cgi=False):
     print("Hardening")
-    req = urllib.request.Request(c.base + "/")
-    with urllib.request.urlopen(req, timeout=10) as r:
-        server = r.headers.get("Server", "")
-    check("the Server header doesn't name the Python version", "Python" not in server, server)
+    if not cgi:
+        req = urllib.request.Request(c.base + "/")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            server = r.headers.get("Server", "")
+        check("the Server header doesn't name the Python version", "Python" not in server, server)
     s, p = c.json("POST", "/api/players/amber-fox-1/records", raw=b'{"records":[{"boardNum":' + b"9" * 5000 + b"}]}")
     check("a number thousands of digits long is a bad request, not a server error", s == 400, (s, p))
     s, p = c.json("POST", "/api/players/amber-fox-1/records", raw=b"[" * 20000)
@@ -337,6 +348,10 @@ def hardening(c, port):
     for _ in range(20):
         ids.add(c.json("POST", "/api/players", {})[1]["id"])
     check("random IDs are all different", len(ids) == 20)
+    s, p = c.json("PUT", "/api/players", {})
+    check("other request methods get a JSON 405", s == 405 and "error" in p, (s, p))
+    if cgi:
+        return  # the host's web server handles connections
     # An idle connection is dropped (this server runs with --timeout 2).
     sock = socket.create_connection(("127.0.0.1", port))
     sock.sendall(b"POST /api/players HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n")
@@ -353,32 +368,35 @@ def hardening(c, port):
           round(time.time() - t, 1))
 
 
-def upgrade(tmp):
+def upgrade(tmp, cgi=False):
     print("Older databases")
     import sqlite3
-    path = str(Path(tmp) / "old.sqlite3")
+    path = str(Path(tmp) / ("old-cgi.sqlite3" if cgi else "old.sqlite3"))
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE players (id TEXT PRIMARY KEY, created TEXT NOT NULL DEFAULT (date('now')))")
     db.execute("INSERT INTO players (id) VALUES ('old-player-1')")
     db.commit()
     db.close()
     port = free_port()
-    proc, c = start(port, path, "--rate", "0")
+    proc, c = start(port, path, "--rate", "0", cgi=cgi)
     try:
         s, p = c.json("GET", "/api/players/old-player-1")
         check("a database from before settings is upgraded, keeping its players",
               s == 200 and p.get("settings") == {"background": None}, (s, p))
         s, p = c.json("POST", "/api/players/old-player-1/settings", {"background": "bkgd1.jpg"})
         check("and settings can be saved in it", s == 200, (s, p))
+        version = sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0]
+        check("the upgraded database is marked up to date", version == 2, version)
     finally:
         proc.terminate()
         proc.wait(5)
 
 
-def limits(tmp):
+def limits(tmp, cgi=False):
     print("Request limits")
     port = free_port()
-    proc, c = start(port, str(Path(tmp) / "limits.sqlite3"), "--rate", "20", "--new-players", "4")
+    proc, c = start(port, str(Path(tmp) / ("limits-cgi.sqlite3" if cgi else "limits.sqlite3")),
+                    "--rate", "20", "--new-players", "4", cgi=cgi)
     try:
         made = [c.json("POST", "/api/players", {})[0] for _ in range(3)]
         check("a few new players are allowed at once", made[:2] == [201, 201], made)
@@ -405,13 +423,37 @@ def main():
         db = str(Path(tmp) / "test.sqlite3")
         proc, c = start(port, db, "--rate", "0", "--new-players", "0", "--timeout", "2")
         try:
-            run(c, db)
+            run(c)
+            files(c, db)
             hardening(c, port)
         finally:
             proc.terminate()
             proc.wait(5)
         upgrade(tmp)
         limits(tmp)
+
+        print("\n=== api.cgi, through a stand-in for the host's web server ===")
+        port = free_port()
+        db = str(Path(tmp) / "cgi.sqlite3")
+        proc, c = start(port, db, cgi=True)
+        try:
+            run(c)
+            hardening(c, port, cgi=True)
+            s, ctype, body = c.call("GET", "/backgrounds/")
+            check("the host shows no folder listings (the game uses the API list instead)", s in (403, 404), s)
+            journal = __import__("sqlite3").connect(db).execute("PRAGMA journal_mode").fetchone()[0]
+            check("api.cgi uses the classic rollback journal by default", journal == "delete", journal)
+        finally:
+            proc.terminate()
+            proc.wait(5)
+        upgrade(tmp, cgi=True)
+        limits(tmp, cgi=True)
+        s = subprocess.run([sys.executable, str(ROOT / "api.cgi")], capture_output=True,
+                           env={"MJ_DB": "/proc/no-such-place/x.sqlite3", "REQUEST_METHOD": "GET",
+                                "PATH_INFO": "/backgrounds", "PATH": "/usr/bin:/bin"})
+        out = s.stdout.decode()
+        check("api.cgi still answers in JSON when the database can't be opened",
+              out.startswith("Status: 500") and '"error"' in out, out[:80])
     print(f"\n{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)
 

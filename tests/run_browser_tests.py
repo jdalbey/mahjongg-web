@@ -2,9 +2,10 @@
 """Run the browser test pages (model-tests.html and ui-tests.html) in headless
 Chromium, in real time, and print the results.
 
-    python3 tests/run_browser_tests.py [--browser chromium]
+    python3 tests/run_browser_tests.py [--browser chromium] [--cgi]
 
 It starts its own copy of server.py on a free port with a throwaway database,
+(with --cgi: api.cgi behind tests/cgi_host.py, as on a shared host)
 so your real statistics are never touched. Each page reports its result in
 its title ("DONE: n passed, m failed | FAILED: ..."), which this script reads
 through Chromium's debugging port (plain HTTP, no extra packages needed).
@@ -80,13 +81,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--browser", default=shutil.which("chromium") or shutil.which("chromium-browser")
                         or shutil.which("google-chrome") or "chromium")
+    parser.add_argument("--cgi", action="store_true",
+                        help="test against api.cgi behind a stand-in for a shared host's web server")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
         port = free_port()
+        db = str(Path(tmp) / "test.sqlite3")
+        command = ([str(ROOT / "tests" / "cgi_host.py"), "--port", str(port), "--db", db] if args.cgi else
+                   [str(ROOT / "server.py"), "--port", str(port), "--db", db, "--serve-tests"])
         server = subprocess.Popen(
-            [sys.executable, str(ROOT / "server.py"), "--port", str(port), "--db", str(Path(tmp) / "test.sqlite3"),
-             "--serve-tests", "--rate", "0", "--new-players", "0"],
+            [sys.executable, *command, "--rate", "0", "--new-players", "0"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         ok = True
