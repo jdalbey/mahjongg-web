@@ -2,7 +2,8 @@
 """Mahjongg Solitaire stand-alone web server: serves the game and its
 statistics API. Use it to play on your own computer, for the tests, or on a
 server where you can run a long-lived program (a VPS). On shared hosting use
-api.cgi instead; both share the API code in mjapi.py.
+api.cgi instead. The API code lives in api.cgi, and this server loads it
+from there, so both answer every request the same way.
 
 Run from anywhere:
     python3 server.py                      # http://127.0.0.1:8000/
@@ -19,13 +20,28 @@ by default data/mjstats.sqlite3 next to this script.
 """
 
 import argparse
+import importlib.util
 import json
 import sys
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from mjapi import DEFAULT_DB, DEFAULT_NEW_PLAYERS, DEFAULT_RATE, ROOT, App, Store
+ROOT = Path(__file__).resolve().parent
+DEFAULT_DB = ROOT / "data" / "mjstats.sqlite3"
+
+
+def load_api():
+    """The API code from api.cgi (a Python file without the .py ending)."""
+    loader = SourceFileLoader("mjapi", str(ROOT / "api.cgi"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("mjapi", loader))
+    loader.exec_module(module)
+    return module
+
+
+api = load_api()
 
 # The only files served: these at the top of the game folder, and anything
 # inside these folders (the tests folder too with --serve-tests). Of the
@@ -152,10 +168,10 @@ def main(argv=None):
                         help="address to listen on (default 127.0.0.1; use 0.0.0.0 for all)")
     parser.add_argument("--port", type=int, default=8000, help="port (default 8000)")
     parser.add_argument("--db", default=str(DEFAULT_DB), help=f"SQLite file (default {DEFAULT_DB})")
-    parser.add_argument("--rate", type=int, default=DEFAULT_RATE,
-                        help=f"API requests per minute per address (default {DEFAULT_RATE}; 0 for no limit)")
-    parser.add_argument("--new-players", type=int, default=DEFAULT_NEW_PLAYERS,
-                        help=f"new players per hour per address (default {DEFAULT_NEW_PLAYERS}; 0 for no limit)")
+    parser.add_argument("--rate", type=int, default=api.DEFAULT_RATE,
+                        help=f"API requests per minute per address (default {api.DEFAULT_RATE}; 0 for no limit)")
+    parser.add_argument("--new-players", type=int, default=api.DEFAULT_NEW_PLAYERS,
+                        help=f"new players per hour per address (default {api.DEFAULT_NEW_PLAYERS}; 0 for no limit)")
     parser.add_argument("--behind-proxy", action="store_true",
                         help="take the visitor's address from X-Forwarded-For (only behind a proxy on this machine)")
     parser.add_argument("--timeout", type=float, default=REQUEST_TIMEOUT,
@@ -164,7 +180,7 @@ def main(argv=None):
                         help="also serve the tests/ folder (for the browser tests; never on a public server)")
     args = parser.parse_args(argv)
 
-    Handler.app = App(Store(args.db), ROOT, rate=args.rate, new_players=args.new_players)
+    Handler.app = api.App(api.Store(args.db), ROOT, rate=args.rate, new_players=args.new_players)
     Handler.behind_proxy = args.behind_proxy
     Handler.serve_tests = args.serve_tests
     Handler.timeout = args.timeout

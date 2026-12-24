@@ -1,6 +1,6 @@
 ### API
 
-How the game client communicates with the server. `server.py` and `api.cgi` answer the same requests in the same way; both use `mjapi.py`.
+How the game client communicates with the server. `server.py` and `api.cgi` answer the same requests in the same way: the API code is in `api.cgi`, and `server.py` loads it from there.
 
 All replies are JSON; errors look like `{"error": "message"}`.
 

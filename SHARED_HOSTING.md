@@ -18,8 +18,7 @@ Upload these into the folder the game should live in, for example `public_html/m
 | --- | --- |
 | `index.html`, `help.html`, `style.css` | |
 | `js/`, `tiles/`, `images/`, `backgrounds/` | |
-| `api.cgi` | Must be executable: permissions `755` |
-| `mjapi.py` | The API rules and database code; `api.cgi` loads it. `.htaccess` stops it from being downloaded |
+| `api.cgi` | The whole statistics API in one file. Must be executable: permissions `755` |
 | `.htaccess` | Sends `/api/...` to `api.cgi`, hides private files, sets cache and security headers |
 
 Don't upload `server.py`, `tests/`, `data/`, `.git/` or the documents. `.htaccess` refuses to serve them anyway, in case they get uploaded by mistake.
@@ -61,11 +60,11 @@ The limits are stored in the database, since nothing stays in memory between req
 
 1. Open `https://yourdomain/mahjongg/api/backgrounds`. You should see a JSON list of picture names. A "500 Internal Server Error" usually means wrong permissions on `api.cgi` (`755`), Windows line endings, or the wrong Python path; the host's error log says which.
 2. Open `https://yourdomain/mahjongg/`. The game should start and show a player ID under Options > Player ID....
-3. Check that private files are refused: `https://yourdomain/mahjongg/mjapi.py` should give "403 Forbidden" or "404 Not Found".
+3. Open `https://yourdomain/mahjongg/api.cgi`. You should get the JSON reply `{"error": "Not found."}`. If you see the script's Python code instead, the host isn't running `.cgi` files as programs; check the `AddHandler` and `Options` lines in `.htaccess`.
 
 ## Hosts with an unusual working folder
 
-Some hosts, IONOS among them, start CGI scripts in a working folder that Python can't look up by name (`os.getcwd()` fails with `FileNotFoundError`), although files in it can still be opened. `api.cgi` and `mjapi.py` handle this: they never ask for the working folder's name, and `api.cgi` loads `mjapi.py` straight from its file. If you write other CGI scripts for such a host, avoid `os.getcwd()`, `os.path.abspath()` and `Path.resolve()` on relative paths.
+Some hosts, IONOS among them, start CGI scripts in a folder whose full path can't be looked up (`os.getcwd()` fails with `FileNotFoundError`), although files in it can still be opened by relative name. `api.cgi` is written for this: it is a single file, and it only uses relative paths (`backgrounds/`) and absolute ones (the database). If you change it, don't add code that asks for its own folder's full path, such as `os.getcwd()`, `os.path.abspath()` or `Path.resolve()`, or that imports a second file of your own.
 
 ## If the host has no mod_rewrite
 

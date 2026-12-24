@@ -130,8 +130,7 @@ Press **F** to play the win fireworks without winning. The board, selected tile,
 | File | Contents |
 | --- | --- |
 | `server.py` | Stand-alone web server: serves the game and the statistics API |
-| `api.cgi` | The statistics API as a CGI script, for shared hosting (see `SHARED_HOSTING.md`) |
-| `mjapi.py` | The API rules and SQLite database code, shared by `server.py` and `api.cgi` |
+| `api.cgi` | The statistics API: the rules and the SQLite database code, run as a CGI script on shared hosting (see `SHARED_HOSTING.md`); `server.py` loads its code from here |
 | `.htaccess` | Apache settings for shared hosting: runs `api.cgi`, hides private files |
 | `data/mjstats.sqlite3` | The statistics database used by `server.py` (not served) |
 | `index.html`, `style.css` | Page layout: menu bar, board, toolbar, status bar, dialogs |

@@ -12,7 +12,7 @@ the root, so absolute paths (such as MJ_DB) are inside EMPTY_FOLDER.
 
 import os
 import sys
-# Everything api.cgi and mjapi.py use must be loaded before the chroot, which
+# Everything api.cgi uses must be loaded before the chroot, which
 # hides the Python library.
 import contextlib, http, json, linecache, math, pathlib, re, secrets, sqlite3, time, traceback, types, urllib.parse  # noqa: E401,F401
 
