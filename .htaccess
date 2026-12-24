@@ -4,6 +4,7 @@
 Options -Indexes +ExecCGI
 AddHandler cgi-script .cgi
 DirectoryIndex index.html
+# SetEnv MJ_DB /full/path/outside/the/web/folder/mjstats.sqlite3
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
