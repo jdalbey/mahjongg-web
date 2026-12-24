@@ -51,7 +51,7 @@ ALLOWED_FILES = {"index.html", "help.html", "style.css"}
 ALLOWED_DIRS = {"js", "tiles", "images", "backgrounds"}
 LISTED_DIRS = {"backgrounds"}
 TEST_DIR = "tests"
-BLOCKED_SUFFIXES = {".py", ".pyc", ".cgi", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".db"}
+BLOCKED_SUFFIXES = {".py", ".pyc", ".cgi", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".sqlite3-journal", ".db"}
 
 REQUEST_TIMEOUT = 30          # seconds a connection may sit idle before it is dropped
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-DENIED = (".py", ".pyc", ".md", ".txt", ".log", ".db", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm")
+DENIED = (".py", ".pyc", ".md", ".txt", ".log", ".db", ".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".sqlite3-journal")
 
 
 class Handler(SimpleHTTPRequestHandler):

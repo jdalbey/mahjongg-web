@@ -10,11 +10,11 @@ DirectoryIndex index.html
   # The statistics API: /api/players/x runs api.cgi with PATH_INFO /players/x.
   RewriteRule ^api(/.*)?$ api.cgi$1 [L,QSA]
   # Folders that are never served, in case they were uploaded.
-  RewriteRule ^(tests|data|iswinnable_benchmarking|__pycache__|\.git)(/|$) - [R=404,L]
+  RewriteRule ^(tests|data|mahjongg-data|iswinnable_benchmarking|__pycache__|\.git)(/|$) - [R=404,L]
 </IfModule>
 
 # Never serve the Python code, databases, documents or notes.
-<FilesMatch "\.(py|pyc|md|txt|log|db|sqlite3|sqlite3-wal|sqlite3-shm)$">
+<FilesMatch "\.(py|pyc|md|txt|log|db|sqlite3|sqlite3-wal|sqlite3-shm|sqlite3-journal)$">
   Require all denied
 </FilesMatch>
 
