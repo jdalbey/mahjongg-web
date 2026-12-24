@@ -21,6 +21,7 @@ Uses only the Python standard library.
 
 import json
 import math
+import os
 import re
 import secrets
 import sqlite3
@@ -31,7 +32,17 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parent
+def folder_of(file):
+    """The folder holding file. Some shared hosts start CGI scripts in a
+    working folder whose name can't be looked up (os.getcwd() fails), while
+    files in it can still be opened. Then a relative path is kept as it is."""
+    try:
+        return Path(file).resolve().parent
+    except OSError:
+        return Path(os.path.dirname(file) or ".")
+
+
+ROOT = folder_of(__file__)
 DEFAULT_DB = ROOT / "data" / "mjstats.sqlite3"
 
 MAX_BODY = 64 * 1024          # bytes in one request body

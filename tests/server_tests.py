@@ -392,6 +392,35 @@ def upgrade(tmp, cgi=False):
         proc.wait(5)
 
 
+def unreachable_cwd(tmp):
+    """api.cgi on a host whose CGI working folder can't be looked up by name."""
+    print("api.cgi with a working folder that can't be looked up (as on some shared hosts)")
+    if subprocess.run(["unshare", "-r", "true"], capture_output=True).returncode != 0:
+        print("  skipped: this computer doesn't allow `unshare -r`")
+        return
+    jail = Path(tmp) / "jail"
+    jail.mkdir()
+
+    def cgi(method, path, body=b""):
+        env = {"PATH": "/usr/bin:/bin", "MJ_DB": "/db/test.sqlite3", "REQUEST_METHOD": method,
+               "PATH_INFO": path, "CONTENT_LENGTH": str(len(body)) if body else ""}
+        out = subprocess.run(["unshare", "-r", sys.executable, str(ROOT / "tests" / "jail_run.py"), str(ROOT),
+                              str(jail), "api.cgi"], input=body, env=env, capture_output=True, timeout=30)
+        head, _, payload = out.stdout.partition(b"\r\n\r\n")
+        try:
+            return int(head.split()[1]), json.loads(payload)
+        except (IndexError, ValueError):
+            return None, (out.stdout[:200], out.stderr[-300:])
+
+    s, p = cgi("GET", "/backgrounds")
+    check("the background list is answered", s == 200 and "bkgd1.jpg" in p.get("backgrounds", []), (s, p))
+    s, p = cgi("POST", "/players", b"{}")
+    check("a player can be created", s == 201 and "id" in p, (s, p))
+    if s == 201:
+        s, p = cgi("POST", f"/players/{p['id']}/settings", b'{"background": "bkgd1.jpg"}')
+        check("a background can be saved (the picture is found)", s == 200, (s, p))
+
+
 def limits(tmp, cgi=False):
     print("Request limits")
     port = free_port()
@@ -448,6 +477,7 @@ def main():
             proc.wait(5)
         upgrade(tmp, cgi=True)
         limits(tmp, cgi=True)
+        unreachable_cwd(tmp)
         s = subprocess.run([sys.executable, str(ROOT / "api.cgi")], capture_output=True,
                            env={"MJ_DB": "/proc/no-such-place/x.sqlite3", "REQUEST_METHOD": "GET",
                                 "PATH_INFO": "/backgrounds", "PATH": "/usr/bin:/bin"})

@@ -36,7 +36,7 @@ To put it elsewhere, set `MJ_DB` in `.htaccess`, if your host allows `SetEnv`:
 SetEnv MJ_DB /home/youruser/mahjongg-data/mjstats.sqlite3
 ```
 
-Otherwise, change `DEFAULT_DB` near the top of `api.cgi`.
+Otherwise, change `default_db()` near the top of `api.cgi`.
 
 To move existing statistics to the host, copy your local `data/mjstats.sqlite3` to that location while `server.py` is stopped. `api.cgi` switches the database to SQLite's classic rollback journal, because shared hosts often keep files on network storage, where WAL mode isn't safe. On a host you know uses a local disk, `SetEnv MJ_WAL 1` turns WAL back on.
 
@@ -62,6 +62,10 @@ The limits are stored in the database, since nothing stays in memory between req
 1. Open `https://yourdomain/mahjongg/api/backgrounds`. You should see a JSON list of picture names. A "500 Internal Server Error" usually means wrong permissions on `api.cgi` (`755`), Windows line endings, or the wrong Python path; the host's error log says which.
 2. Open `https://yourdomain/mahjongg/`. The game should start and show a player ID under Options > Player ID....
 3. Check that private files are refused: `https://yourdomain/mahjongg/mjapi.py` should give "403 Forbidden" or "404 Not Found".
+
+## Hosts with an unusual working folder
+
+Some hosts, IONOS among them, start CGI scripts in a working folder that Python can't look up by name (`os.getcwd()` fails with `FileNotFoundError`), although files in it can still be opened. `api.cgi` and `mjapi.py` handle this: they never ask for the working folder's name, and `api.cgi` loads `mjapi.py` straight from its file. If you write other CGI scripts for such a host, avoid `os.getcwd()`, `os.path.abspath()` and `Path.resolve()` on relative paths.
 
 ## If the host has no mod_rewrite
 

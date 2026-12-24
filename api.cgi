@@ -24,10 +24,40 @@ from http import HTTPStatus
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ folder in the public web folder
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 
-DEFAULT_DB = Path.home() / "mahjongg-data" / "mjstats.sqlite3"
+
+def script_folder():
+    """The folder holding this script. Some shared hosts start CGI scripts in
+    a working folder whose name can't be looked up (os.getcwd() fails), while
+    files in it can still be opened; then the relative path "." is used."""
+    try:
+        return Path(__file__).resolve().parent
+    except OSError:
+        return Path(os.path.dirname(__file__) or ".")
+
+
+def load_mjapi():
+    """Load mjapi.py from this script's folder. When that folder is only known
+    as "." (see script_folder), Python's import system would look up the
+    working folder and fail, so the file is run into a module directly."""
+    if HERE.is_absolute():
+        sys.path.insert(0, str(HERE))
+        import mjapi
+        return mjapi
+    import types
+    path = HERE / "mjapi.py"
+    module = types.ModuleType("mjapi")
+    module.__file__ = str(path)
+    sys.modules["mjapi"] = module
+    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), module.__dict__)
+    return module
+
+
+HERE = script_folder()
+
+def default_db():
+    """Where the database goes when MJ_DB isn't set: outside the web folder."""
+    return Path.home() / "mahjongg-data" / "mjstats.sqlite3"
 
 
 def reply(status, payload, retry_after=None):
@@ -53,9 +83,10 @@ def number(name, default):
 
 def main():
     try:
-        from mjapi import App, Store
+        mjapi = load_mjapi()
+        App, Store = mjapi.App, mjapi.Store
         env = os.environ
-        store = Store(env.get("MJ_DB") or DEFAULT_DB, wal=env.get("MJ_WAL") == "1")
+        store = Store(env.get("MJ_DB") or default_db(), wal=env.get("MJ_WAL") == "1")
         app = App(store, HERE, rate=number("MJ_RATE", 120), new_players=number("MJ_NEW_PLAYERS", 10))
         parts = [p for p in env.get("PATH_INFO", "").split("/") if p]
         reply(*app.handle(
