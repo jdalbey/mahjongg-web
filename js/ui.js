@@ -289,7 +289,7 @@ const VERDICT_ICONS = {
 
 let verdictReady = false;
 let verdictTimer = null;
-const VERDICT_SHOW_MS = 2000; // how long an answer icon stays before it goes away by itself
+const VERDICT_SHOW_MS = 1000; // how long an answer icon stays before it goes away by itself
 
 /** Any key or click closes the icon early; the key or click does nothing else. */
 function setUpVerdict(dialog) {
