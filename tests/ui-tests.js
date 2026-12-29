@@ -324,14 +324,14 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   check('any key closes the icon', !openDialog());
   check('the key that closes it does nothing else', board.boardNum === before);
 
-  // Left alone, an answer goes away by itself after two seconds.
+  // Left alone, an answer goes away by itself after one second (VERDICT_SHOW_MS).
   key('w');
   await waitFor(() => !game.checking);
   check('the answer icon shows', openDialog()?.id === 'dlg-verdict' && $('dlg-verdict').dataset.result === 'win');
-  await sleep(1500);
-  check('it is still showing after 1.5 seconds', openDialog()?.id === 'dlg-verdict');
-  await sleep(800);
-  check('it goes away by itself after 2 seconds', !openDialog());
+  await sleep(500);
+  check('it is still showing after half a second', openDialog()?.id === 'dlg-verdict');
+  await sleep(900);
+  check('it goes away by itself after one second', !openDialog());
   key('h');
   check('the game carries on after it goes', game.view.hinted.length === 2);
   game.view.clearHint();
@@ -443,6 +443,21 @@ check('free pair count is shown left of Hint', game.moveCount > 0 && $('move-cou
   check('the clock stops at the win', $('status-clock').textContent === clock);
   key('n');
   check('a key ends the fireworks and does nothing else', !game.fireworks.running && board.boardNum === 1234);
+
+  // A click outside the board ends them too, and a menu choice then does its job.
+  game.previewFireworks();
+  $('status').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  check('a click on the status bar ends the fireworks', !game.fireworks.running && $('fireworks').hidden);
+  game.previewFireworks();
+  const gameMenu = [...doc.querySelectorAll('.menu-title')].find((b) => b.textContent === 'Game');
+  gameMenu.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  check('clicking a menu title ends the fireworks', !game.fireworks.running);
+  game.previewFireworks();
+  doc.querySelector('.menu-list [data-action="new"]').click();
+  check('choosing a menu item ends the fireworks and does it', !game.fireworks.running && $('fireworks').hidden && board.boardNum === 1235, board.boardNum);
+  closeDialogs();
+  game.menus.close();
+  game.deal(1234);
   key('v');
   const rows = [...doc.querySelectorAll('#stats-body tr')].map((tr) => tr.textContent);
   check('V shows the statistics table, highest board first', openDialog()?.id === 'dlg-stats' && rows[0].startsWith('1234WON'), rows.join(' | '));

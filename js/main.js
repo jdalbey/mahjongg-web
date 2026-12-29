@@ -109,6 +109,16 @@ class Game {
     });
     $('stage').addEventListener('contextmenu', (e) => e.preventDefault());
     $('fireworks').addEventListener('click', () => this.endFireworks());
+    // A click anywhere else (menu bar, toolbar, status bar) ends the fireworks
+    // too, and then does its usual job, so a menu or button works first time.
+    // A click on the fireworks over the board only ends them (handled above).
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.fireworks.running && e.target !== $('fireworks')) this.endFireworks();
+      },
+      true,
+    );
 
     this.menus = setupMenus((action) => this.doAction(action));
     bindKeys(
@@ -610,7 +620,8 @@ class Game {
   // ---------- Actions ----------
 
   doAction(name) {
-    if (this.fireworks.running || this.checking) return;
+    if (this.fireworks.running) this.endFireworks(); // a menu choice ends them, then runs
+    if (this.checking) return;
     if (this.animating && GAME_ACTIONS.includes(name)) return;
     switch (name) {
       case 'hint':

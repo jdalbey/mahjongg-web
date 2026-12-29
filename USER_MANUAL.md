@@ -78,9 +78,9 @@ You cannot pick tiles with the keyboard; moves need the mouse. Everything else h
 | R | Restart this board | Game |
 | S | Select a board by number | Game |
 | P | Pause the clock | Game |
+| W | Is Winnable? | Tools |
 | V | View games played (statistics) | Tools |
 | A | Animate the solution (reveals the winning sequence) | Tools |
-| W | Is Winnable? | Tools |
 | ? | How to Play | Help |
 | Esc | Close an open menu or dialog | |
 
@@ -122,9 +122,9 @@ Click a menu title to open it. While one menu is open, moving the pointer over a
 
 | Item | What it does |
 | --- | --- |
+| Is Winnable? (W) | Computes whether the current position can still be won (see below). The game looks for a way to clear the board from the current position, trying every sequence of moves. The answer appears as a single icon over the board (see below). If it takes more than a moment, a spinning ring shows while it thinks; press any key or click to stop. |
 | View games played (V) | Opens the statistics table (see the next section). |
 | Animate Solution (A) | Shows the solution: starting from the full board, it removes all 72 pairs in order, about 7 per second, then shows the cleared board for a moment. Afterwards your game comes back exactly as it was: the same tiles, your undo history, and the clock, which is paused while the animation plays. |
-| Is Winnable? (W) | Computes whether the current position can still be won (see below). The game looks for a way to clear the board from the current position, trying every sequence of moves. The answer appears as a single icon over the board (see below). If it takes more than a moment, a spinning ring shows while it thinks; press any key or click to stop. |
 
 **About IsWinnable?**
 
@@ -136,7 +136,7 @@ The game looks for a way to clear the board from the current position, trying ev
 | Red circle with a slash | This board cannot be won. | A quick check found a dead end (such as no free pair, or two tiles of a kind stacked on top of each other), or it tried every possibility and none clears the board. |
 | Blue question mark | Outcome unknown. | No answer was found within 10 seconds. |
 
-While it thinks, a spinning blue ring shows instead. The answer icon goes away by itself after two seconds; any key or mouse click closes it sooner, and that key or click does nothing else in the game. Closing the spinning ring stops the check. Pointing at the icon shows the answer in words.
+While it thinks, a spinning blue ring shows instead. The answer icon goes away by itself after one second; any key or mouse click closes it sooner, and that key or click does nothing else in the game. Closing the spinning ring stops the check. Pointing at the icon shows the answer in words.
 
 The "can be won" and "cannot be won" answers are always right. Near the end of a game the answer comes almost at once, because few real choices are left: when only two tiles of a kind remain, they can only pair with each other, so the game simply takes them. The hard cases are early in a game, when many kinds still have all four tiles in play; then the check can take a few seconds or, now and then, run out of time. While it thinks, the board and keys are paused; the clock keeps running.
 
